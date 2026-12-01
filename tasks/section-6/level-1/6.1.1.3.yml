@@ -78,9 +78,9 @@
       ansible.builtin.file:
         path: "{{ cis_journald_dropin | dirname }}"
         state: directory
-        owner: root
-        group: root
-        mode: "0755"
+        owner: "{{ cis_journald_dropin_owner }}"
+        group: "{{ cis_journald_dropin_group }}"
+        mode: "{{ cis_journald_dropin_dir_mode }}"
       when:
         - not (cis_audit_only | bool)
         - "'site=bad' in cis_check_6_1_1_3.stdout_lines"
@@ -89,9 +89,9 @@
       ansible.builtin.copy:
         dest: "{{ cis_journald_dropin }}"
         content: "{{ cis_6_1_1_3_content }}"
-        owner: root
-        group: root
-        mode: "0644"
+        owner: "{{ cis_journald_dropin_owner }}"
+        group: "{{ cis_journald_dropin_group }}"
+        mode: "{{ cis_journald_dropin_mode }}"
       notify: Reload journald
       when:
         - not (cis_audit_only | bool)

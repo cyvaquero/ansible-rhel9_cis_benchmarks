@@ -29,7 +29,10 @@ implements, then the role's own version.
   `_config_mode`, `_config_dir_mode`, `_work_dir_owner`, `_group` and `_mode`, `_log_server`,
   `_tls_driver_installed`, `_tls_driver`, `_remote_host`, `_remote_port`, `_tls_driver_mode`,
   `_tls_auth_mode`, `_tls_permitted_peers`, `_tls_ca_file`, `_tls_cert_file`, `_tls_key_file`,
-  `_forward_resume_retry_count`, `_forward_queue_size`, and `cis_logfile_<class>_mode` and `_group`).
+  `_forward_resume_retry_count`, `_forward_queue_size`, `_forward_queue_type`, `_forward_selector`,
+  the role's own drop-ins (`cis_journald_dropin` and its owner, group, mode and folder mode,
+  `cis_rsyslog_createmode_dropin`, `cis_rsyslog_forward_dropin`), `cis_logfile_<class>_mode`, `_group`
+  and `_patterns`, and `cis_logfile_skip_dirs`).
   The checks judge the benchmark values kept as `cis_expect_*` constants, and the fix enforces the
   configured value exactly, as in sections 1 to 5, with one exception: the log files of 6.1.3.1
   (below). Preflight checks only types and formats, and refuses a client certificate without its
@@ -50,7 +53,9 @@ implements, then the role's own version.
   touches a service account's file beyond its mode bits, and it skips `/var/log/audit` (6.2) and
   links. On a clean RHEL 9 guest the world-readable files of the general class go from 0644 to 0640.
 - `files/rsyslog_tool.py` and `files/logfile_scan.py` with their tests `tests/check_rsyslog_tool.py`
-  and `tests/check_logfile_scan.py`, which CI runs.
+  and `tests/check_logfile_scan.py`, which CI runs. The scripts hold no benchmark value of their
+  own: the owners, groups, patterns, listener modules and forwarding limits come from the role's
+  variables and `cis_expect_*` constants, and a missing one stops the scan.
 
 ## [3.0.0_0.0.37]
 

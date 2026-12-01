@@ -35,8 +35,6 @@ ROOT = ""
 MAIN_CONF = "/etc/rsyslog.conf"
 CONF_DIR = "/etc/rsyslog.d"
 DEFAULT_WORKDIR = "/var/lib/rsyslog"
-LISTENER_MODULES = "imtcp|imudp|imptcp|imrelp"
-TLS_DRIVERS = ("gtls", "ossl")
 
 
 def P(path):
@@ -240,7 +238,14 @@ def scan(params):
         stmts += statements(f)
     want_mode = params.get("create_mode")
     log_server = bool(params.get("log_server"))
-    expect = params.get("expect", {})
+    expect = params.get("expect") or {}
+    # The benchmark values come from the caller, never from a fallback here: a missing one stops the scan.
+    missing = [k for k in ("mode", "auth", "port", "create_forbidden_bits", "listener_modules",
+                           "listener_directives", "tls_drivers") if k not in expect]
+    if missing:
+        raise SystemExit("rsyslog_tool: the caller did not pass expect.%s" % ", expect.".join(missing))
+    listener_modules = "|".join(re.escape(m) for m in expect["listener_modules"])
+    listener_directives = "|".join(re.escape(d) for d in expect["listener_directives"])
     result = {"files": files, "workdir": DEFAULT_WORKDIR}
 
     create = []
@@ -288,10 +293,10 @@ def scan(params):
             create.append(entry)
 
         # 6.1.2.7: remote-input listeners.
-        if (re.match(r"module\s*\(.*?\bload\s*=\s*\"?(%s)\"?[\s,)]" % LISTENER_MODULES, t, re.I)
-                or re.match(r"input\s*\(.*?\btype\s*=\s*\"?(%s)\"?[\s,)]" % LISTENER_MODULES, t, re.I)
-                or re.match(r"\$ModLoad\s+(%s)\b" % LISTENER_MODULES, t, re.I)
-                or re.match(r"\$(InputTCPServerRun|UDPServerRun|InputPTCPServerRun|InputRELPServerRun)\b", t, re.I)):
+        if (re.match(r"module\s*\(.*?\bload\s*=\s*\"?(%s)\"?[\s,)]" % listener_modules, t, re.I)
+                or re.match(r"input\s*\(.*?\btype\s*=\s*\"?(%s)\"?[\s,)]" % listener_modules, t, re.I)
+                or re.match(r"\$ModLoad\s+(%s)\b" % listener_modules, t, re.I)
+                or re.match(r"\$(%s)\b" % listener_directives, t, re.I)):
             entry = {"file": s["file"], "line": s["line"], "text": t, "editable": ed}
             if ed:
                 commented = "\n".join("#" + ln for ln in s["orig"].split("\n"))
@@ -334,10 +339,10 @@ def scan(params):
                        "protocol": "tcp" if m.group(1) == "@@" else "udp",
                        "driver": legacy["driver"] or default_driver, "mode": legacy["mode"], "auth": legacy["auth"]}
         if fwd:
-            fwd["tls"] = (fwd["driver"].lower() in TLS_DRIVERS and fwd["protocol"] == "tcp"
-                          and str(fwd["mode"]) == str(expect.get("mode", "1"))
-                          and fwd["auth"].lower() in [a.lower() for a in expect.get("auth", [])]
-                          and str(fwd["port"]) == str(expect.get("port", "6514")))
+            fwd["tls"] = (fwd["driver"].lower() in [d.lower() for d in expect["tls_drivers"]] and fwd["protocol"] == "tcp"
+                          and str(fwd["mode"]) == str(expect["mode"])
+                          and fwd["auth"].lower() in [a.lower() for a in expect["auth"]]
+                          and str(fwd["port"]) == str(expect["port"]))
             fwd.update({"file": s["file"], "line": s["line"]})
             forwards.append(fwd)
 
@@ -353,7 +358,7 @@ def scan(params):
         key_out.append(dict(c, exists=os.path.isfile(P(c["value"])), mode=mode))
     result["key"] = key_out
 
-    forbidden = int(expect.get("create_forbidden_bits", "0137"), 8)
+    forbidden = int(expect["create_forbidden_bits"], 8)
     result["create_mode"] = {
         "statements": create,
         "ok": bool(create) and all(int(c["value"], 8) & forbidden == 0 for c in create),
@@ -415,14 +420,18 @@ def restore(path, snap):
 
 def write_file(path, content, mode, owner, group):
     tmp = P(path) + ".cis-tmp"
-    with open(tmp, "w", encoding="utf-8") as fh:
-        fh.write(content)
-    os.chmod(tmp, int(mode, 8))
     try:
+        with open(tmp, "w", encoding="utf-8") as fh:
+            fh.write(content)
+        os.chmod(tmp, int(mode, 8))
+        # An owner or group that does not exist (KeyError) or a chown that fails stops the write;
+        # apply puts every file back.
         os.chown(tmp, pwd.getpwnam(owner).pw_uid, grp.getgrnam(group).gr_gid)
-    except (KeyError, OSError):
-        pass
-    os.replace(tmp, P(path))
+        os.replace(tmp, P(path))
+    except (OSError, KeyError):
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise
 
 
 def allowed_path(path):
@@ -454,13 +463,13 @@ def apply(params):
         for w in writes:
             snap = snaps[w["path"]]
             if snap is None or snap[0].decode("utf-8", "replace") != w["content"] or snap[1] != int(w["mode"], 8):
-                write_file(w["path"], w["content"], w["mode"], w.get("owner", "root"), w.get("group", "root"))
+                write_file(w["path"], w["content"], w["mode"], w["owner"], w["group"])
                 changed.append(w["path"])
         for r in removes:
             if snaps[r] is not None:
                 os.remove(P(r))
                 changed.append(r)
-    except (OSError, re.error) as exc:
+    except (OSError, re.error, KeyError) as exc:
         for p in touched:
             restore(p, snaps[p])
         print("result=rolledback")

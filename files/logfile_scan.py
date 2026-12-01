@@ -4,16 +4,17 @@
 #
 #   logfile_scan.py scan PARAMS_JSON
 #       Walks /var/log without following links (a link, a directory or a device is never a
-#       log file here) and puts every regular file in one class, by name and owner:
-#       login (wtmp, btmp, lastlog), journal, package (the package manager logs), cloud
-#       (cloud-init, localmessages, waagent), service (a file whose owner is neither root nor
-#       syslog and has no login shell listed in /etc/shells, or no account at all) and
-#       general (everything else). The audit logs under /var/log/audit are not read here.
+#       log file here) and puts every regular file in one class, by name and owner: login,
+#       journal, package and cloud (by the name patterns the role passes), service (a file
+#       whose owner is not an owner of the general class and has no login shell listed in
+#       /etc/shells, or no account at all) and general (everything else). The directories named
+#       in "skip_dirs" (the audit logs, section 6.2) are not read.
 #
-#       PARAMS_JSON holds "expect" (per class the benchmark's owners, groups and the mode bits
-#       the class forbids: the checks judge these) and "site" (per class the mode the site
-#       wants as the most permissive one, and the group the fix gives a file whose group is not
-#       allowed). It prints a JSON object:
+#       PARAMS_JSON holds "patterns" (per class the file name patterns), "skip_dirs" (the
+#       directories directly under /var/log that are not read), "expect" (per class the
+#       benchmark's owners, groups and the mode bits the class forbids: the checks judge these)
+#       and "site" (per class the mode the site wants as the most permissive one, and the group
+#       the fix gives a file whose group is not allowed). It prints a JSON object:
 #         violations  the files that fail the benchmark, with the reason
 #         fixes       the changes the fix makes: path, the new mode (the file's own mode with
 #                     the bits the site mode leaves out removed) and optionally a new group
@@ -31,12 +32,6 @@ import sys
 # Tests point this at a sample tree; every path the scanner reads goes through P().
 ROOT = ""
 LOG_DIR = "/var/log"
-SKIP_DIRS = ("audit",)
-
-LOGIN = ("wtmp*", "btmp*", "lastlog*")
-JOURNAL = ("*.journal", "*.journal~")
-PACKAGE = ("apt/*", "dnf.*", "dnf5.log", "hawkey.log*", "zypp/*", "zypper.log*", "yum.log*")
-CLOUD = ("cloud-init.log*", "localmessages*", "waagent.log*")
 
 
 def P(path):
@@ -65,18 +60,18 @@ def group_name(gid):
         return None
 
 
-def classify(rel, uid, valid_shells):
+def classify(rel, uid, valid_shells, patterns, general_owners):
     name = os.path.basename(rel)
-    if any(fnmatch.fnmatch(name, p) for p in LOGIN):
+    if any(fnmatch.fnmatch(name, p) for p in patterns["login"]):
         return "login"
-    if any(fnmatch.fnmatch(name, p) for p in JOURNAL):
+    if any(fnmatch.fnmatch(name, p) for p in patterns["journal"]):
         return "journal"
-    if any(fnmatch.fnmatch(rel, p) for p in PACKAGE):
+    if any(fnmatch.fnmatch(rel, p) for p in patterns["package"]):
         return "package"
-    if any(fnmatch.fnmatch(name, p) for p in CLOUD):
+    if any(fnmatch.fnmatch(name, p) for p in patterns["cloud"]):
         return "cloud"
     owner = owner_name(uid)
-    if owner not in ("root", "syslog"):
+    if owner not in general_owners:
         try:
             shell = pwd.getpwuid(uid).pw_shell
         except KeyError:
@@ -89,13 +84,16 @@ def classify(rel, uid, valid_shells):
 def scan(params):
     expect = params["expect"]
     site = params["site"]
+    patterns = params["patterns"]
+    skip_dirs = params["skip_dirs"]
+    general_owners = expect["general"]["owners"]
     valid_shells = shells()
     violations, fixes = [], []
     classes = {}
     base = P(LOG_DIR)
     for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
         if dirpath == base:
-            dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+            dirnames[:] = [d for d in dirnames if d not in skip_dirs]
         for fn in sorted(filenames):
             full = os.path.join(dirpath, fn)
             try:
@@ -106,7 +104,7 @@ def scan(params):
                 continue
             path = full[len(ROOT):] if ROOT else full
             rel = os.path.relpath(full, base)
-            cls = classify(rel, st.st_uid, valid_shells)
+            cls = classify(rel, st.st_uid, valid_shells, patterns, general_owners)
             classes[cls] = classes.get(cls, 0) + 1
             mode = st.st_mode & 0o7777
             owner = owner_name(st.st_uid) or str(st.st_uid)
@@ -136,7 +134,7 @@ def scan(params):
             # journal or package class, or a general file of root or syslog.
             fix_group = ("group" in want and group not in groups
                          and (cls in ("login", "journal", "package", "cloud")
-                              or (cls == "general" and owner in ("root", "syslog"))))
+                              or (cls == "general" and owner in general_owners)))
             if fix_group:
                 fix["group"] = want["group"]
             if new_mode != mode or fix_group:

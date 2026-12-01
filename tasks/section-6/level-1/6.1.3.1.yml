@@ -38,6 +38,12 @@
           - "{{ cis_6_1_3_1_params | to_json }}"
       vars: &cis_6_1_3_1_vars
         cis_6_1_3_1_params:
+          patterns:
+            login: "{{ cis_logfile_login_patterns }}"
+            journal: "{{ cis_logfile_journal_patterns }}"
+            package: "{{ cis_logfile_package_patterns }}"
+            cloud: "{{ cis_logfile_cloud_patterns }}"
+          skip_dirs: "{{ cis_logfile_skip_dirs }}"
           expect: "{{ cis_expect_logfile_classes }}"
           site:
             general: {mode: "{{ cis_logfile_general_mode }}", group: "{{ cis_logfile_general_group }}"}

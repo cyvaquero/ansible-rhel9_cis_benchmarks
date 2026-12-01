@@ -832,6 +832,8 @@
     - cis_rsyslog_config_mode
     - cis_rsyslog_config_dir_mode
     - cis_rsyslog_work_dir_mode
+    - cis_journald_dropin_mode
+    - cis_journald_dropin_dir_mode
     - cis_logfile_general_mode
     - cis_logfile_login_mode
     - cis_logfile_journal_mode
@@ -852,6 +854,13 @@
   loop:
     - {key: cis_rsyslog_config_owner, pattern: '^[a-z_][a-z0-9_.-]*[$]?$', what: 'a plain account name'}
     - {key: cis_rsyslog_config_group, pattern: '^[a-z_][a-z0-9_.-]*[$]?$', what: 'a plain group name'}
+    - {key: cis_journald_dropin_owner, pattern: '^[a-z_][a-z0-9_.-]*[$]?$', what: 'a plain account name'}
+    - {key: cis_journald_dropin_group, pattern: '^[a-z_][a-z0-9_.-]*[$]?$', what: 'a plain group name'}
+    - key: cis_journald_dropin
+      pattern: '^/etc/systemd/journald[.]conf[.]d/[a-z0-9_.-]+[.]conf$'
+      what: 'a .conf file directly in /etc/systemd/journald.conf.d'
+    - {key: cis_rsyslog_createmode_dropin, pattern: '^/etc/rsyslog[.]d/[a-z0-9_.-]+[.]conf$', what: 'a .conf file directly in /etc/rsyslog.d'}
+    - {key: cis_rsyslog_forward_dropin, pattern: '^/etc/rsyslog[.]d/[a-z0-9_.-]+[.]conf$', what: 'a .conf file directly in /etc/rsyslog.d'}
     - {key: cis_rsyslog_work_dir_owner, pattern: '^[a-z_][a-z0-9_.-]*[$]?$', what: 'a plain account name'}
     - {key: cis_rsyslog_work_dir_group, pattern: '^[a-z_][a-z0-9_.-]*[$]?$', what: 'a plain group name'}
     - {key: cis_logfile_general_group, pattern: '^[a-z_][a-z0-9_.-]*[$]?$', what: 'a plain group name'}
@@ -859,6 +868,8 @@
     - {key: cis_logfile_journal_group, pattern: '^[a-z_][a-z0-9_.-]*[$]?$', what: 'a plain group name'}
     - {key: cis_logfile_package_group, pattern: '^[a-z_][a-z0-9_.-]*[$]?$', what: 'a plain group name'}
     - {key: cis_logfile_cloud_group, pattern: '^[a-z_][a-z0-9_.-]*[$]?$', what: 'a plain group name'}
+    - {key: cis_rsyslog_forward_selector, pattern: '^[a-z0-9_*.,;=!-]+$', what: 'a facility.priority selector without spaces'}
+    - {key: cis_rsyslog_forward_queue_type, pattern: '^(linkedlist|fixedarray|direct|disk)$', what: 'LinkedList, FixedArray, Direct or Disk'}
     - {key: cis_rsyslog_tls_driver, pattern: '^(gtls|ossl)$', what: 'gtls or ossl'}
     - key: cis_rsyslog_tls_auth_mode
       pattern: '^(x509/name|x509/certvalid|x509/fingerprint|anon)$'
@@ -899,6 +910,31 @@
       dot, hyphen and *), and cis_rsyslog_tls_cert_file and cis_rsyslog_tls_key_file both set or
       both empty, because the role would otherwise write a certificate without its key.
     quiet: true
+  tags:
+    - always
+    - preflight
+
+- name: "Preflight - Validate the section 6.1 log file patterns and the two drop-ins' names"
+  ansible.builtin.assert:
+    that:
+      - lookup('ansible.builtin.vars', item.key) is sequence
+      - lookup('ansible.builtin.vars', item.key) is not string
+      - lookup('ansible.builtin.vars', item.key) is not mapping
+      - lookup('ansible.builtin.vars', item.key) | reject('string') | list | length == 0
+      - lookup('ansible.builtin.vars', item.key) | select('string') | reject('regex', item.pattern) | list | length == 0
+      - cis_rsyslog_createmode_dropin != cis_rsyslog_forward_dropin
+    fail_msg: >-
+      {{ item.key }} must be a list of {{ item.what }} (got {{ lookup('ansible.builtin.vars', item.key) | to_json }}),
+      and the two rsyslog drop-ins must have different names.
+    quiet: true
+  loop:
+    - {key: cis_logfile_login_patterns, pattern: '^[A-Za-z0-9_.*?~/\[\]-]+$', what: 'shell patterns without spaces'}
+    - {key: cis_logfile_journal_patterns, pattern: '^[A-Za-z0-9_.*?~/\[\]-]+$', what: 'shell patterns without spaces'}
+    - {key: cis_logfile_package_patterns, pattern: '^[A-Za-z0-9_.*?~/\[\]-]+$', what: 'shell patterns without spaces'}
+    - {key: cis_logfile_cloud_patterns, pattern: '^[A-Za-z0-9_.*?~/\[\]-]+$', what: 'shell patterns without spaces'}
+    - {key: cis_logfile_skip_dirs, pattern: '^[A-Za-z0-9_.-]+$', what: 'plain directory names'}
+  loop_control:
+    label: "{{ item.key }}"
   tags:
     - always
     - preflight

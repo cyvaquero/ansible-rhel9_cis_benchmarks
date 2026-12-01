@@ -312,14 +312,8 @@ cis_expect_umask: "027"
 cis_expect_tmout_max: 900
 cis_expect_encrypt_methods: [SHA512, YESCRYPT]
 
-# Section 6.1 (logging): the files and services the role owns, and the benchmark values the checks
-# judge against.
-# 6.1.1.3: the journald drop-in the role owns (sorts after the stock files; the other
-# ForwardToSyslog lines in /etc/systemd are commented out).
-cis_journald_dropin: /etc/systemd/journald.conf.d/60-cis-rhel9.conf
-# 6.1.2.3 and 6.1.2.11: the rsyslog drop-ins the role owns.
-cis_rsyslog_createmode_dropin: /etc/rsyslog.d/20-cis-rhel9-file-create-mode.conf
-cis_rsyslog_forward_dropin: /etc/rsyslog.d/60-cis-rhel9-forward-tls.conf
+# Section 6.1 (logging): the benchmark values the checks judge against. The drop-ins the role owns
+# are variables (defaults/main.yml).
 # 6.1: the Python the logging controls run their scanners with (files/rsyslog_tool.py,
 # files/logfile_scan.py): the interpreter Ansible found on the managed node.
 cis_logging_python: "{{ ansible_facts.python.executable | default('/usr/bin/python3') }}"
@@ -358,6 +352,9 @@ cis_expect_rsyslog_log_server: false
 cis_expect_rsyslog_remote_port: 6514
 cis_expect_rsyslog_tls_driver_mode: 1
 cis_expect_rsyslog_tls_auth_modes: [x509/name, x509/certvalid, x509/fingerprint, anon]
+# 6.1.2.7: the remote-input modules, and the legacy run directives, that make rsyslog a log server.
+cis_expect_rsyslog_listener_modules: [imtcp, imudp, imptcp, imrelp]
+cis_expect_rsyslog_listener_directives: [InputTCPServerRun, UDPServerRun, InputPTCPServerRun, InputRELPServerRun]
 cis_rsyslog_tls_driver_packages:
   gtls: rsyslog-gnutls
   ossl: rsyslog-openssl

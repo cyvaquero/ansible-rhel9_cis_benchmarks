@@ -100,12 +100,15 @@ EXPECT = {
 SITE = {"general": {"mode": "0640", "group": "root"}, "login": {"mode": "0664", "group": "utmp"},
         "journal": {"mode": "0640", "group": "systemd-journal"}, "package": {"mode": "0644", "group": "root"},
         "cloud": {"mode": "0644", "group": "root"}, "service": {"mode": "0640"}}
+PATTERNS = {"login": ["wtmp*", "btmp*", "lastlog*"], "journal": ["*.journal", "*.journal~"],
+            "package": ["apt/*", "dnf.*", "dnf5.log", "hawkey.log*", "zypp/*", "zypper.log*", "yum.log*"],
+            "cloud": ["cloud-init.log*", "localmessages*", "waagent.log*"]}
 p = "/var/log/"
 
 
-def run(site=SITE):
+def run(site=SITE, patterns=PATTERNS, skip=("audit",)):
     scan.os.walk = os.walk
-    return scan.scan({"expect": EXPECT, "site": site})
+    return scan.scan({"expect": EXPECT, "site": site, "patterns": patterns, "skip_dirs": list(skip)})
 
 
 r = run()
@@ -142,6 +145,17 @@ check("weak mode: violation stays", "boot.log" in {v["path"][len(p):] for v in r
 strict = dict(SITE, general={"mode": "0600", "group": "root"})
 r = run(strict)
 check("strict mode tightens 0640", {f["path"][len(p):]: f["mode"] for f in r["fixes"]}["adm.gid6.log"], "0600")
+
+# The patterns, the skipped directories and the general owners come from the caller.
+r = run(patterns=dict(PATTERNS, login=["nothing*"]))
+check("login pattern from the caller", r["classes"].get("login", 0), 0)
+r = run(skip=())
+check("skip list from the caller", "audit/audit.log" in {v["path"][len(p):] for v in r["violations"]}
+      or "audit/audit.log" in {f["path"][len(p):] for f in r["fixes"]}, True)
+other = dict(EXPECT, general=dict(EXPECT["general"], owners=["root", "syslog", "alice"]))
+scan_params = {"expect": other, "site": SITE, "patterns": PATTERNS, "skip_dirs": ["audit"]}
+rr = scan.scan(scan_params)
+check("owner list from the caller", [v["reasons"] for v in rr["violations"] if v["path"].endswith("user-app.log")], [["mode 0644"]])
 
 if failures:
     print("\n".join(failures))

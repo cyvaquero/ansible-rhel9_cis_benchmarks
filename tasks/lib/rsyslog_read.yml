@@ -43,6 +43,9 @@
         port: "{{ cis_expect_rsyslog_remote_port }}"
         mode: "{{ cis_expect_rsyslog_tls_driver_mode }}"
         auth: "{{ cis_expect_rsyslog_tls_auth_modes }}"
+        listener_modules: "{{ cis_expect_rsyslog_listener_modules }}"
+        listener_directives: "{{ cis_expect_rsyslog_listener_directives }}"
+        tls_drivers: "{{ cis_rsyslog_tls_driver_packages.keys() | list }}"
       dropins: >-
         {{ {cis_rsyslog_createmode_dropin: cis_rsyslog_createmode_content,
             cis_rsyslog_forward_dropin: cis_rsyslog_forward_content} }}

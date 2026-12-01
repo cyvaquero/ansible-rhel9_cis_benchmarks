@@ -741,6 +741,14 @@ cis_journal_remote_active: false
 # journald drop-in, comments out every other ForwardToSyslog line of /etc/systemd/journald.conf
 # and its drop-in folder, and reloads journald through a handler. false is reported as a finding.
 cis_journald_forward_to_syslog: true
+# 6.1.1.3: the drop-in the role owns (a .conf file directly in /etc/systemd/journald.conf.d), the
+# owner, group and mode it gets and the mode of that folder when the role creates it. The name
+# sorts after the stock files.
+cis_journald_dropin: /etc/systemd/journald.conf.d/60-cis-rhel9.conf
+cis_journald_dropin_owner: root
+cis_journald_dropin_group: root
+cis_journald_dropin_mode: "0644"
+cis_journald_dropin_dir_mode: "0755"
 
 # 6.1.2.1: whether rsyslog should be installed. true installs it when missing (install only: the
 # service and the configuration are the other controls'). false removes it when no other installed
@@ -759,6 +767,9 @@ cis_rsyslog_active: true
 # /etc/rsyslog.d/20-cis-rhel9-file-create-mode.conf. The mode is applied only to files rsyslog
 # creates after the next restart (a handler restarts it); existing logs are 6.1.3.1's.
 cis_rsyslog_file_create_mode: "0640"
+# 6.1.2.3: the drop-in the role owns (a .conf file directly in /etc/rsyslog.d). It gets the owner,
+# group and mode of 6.1.2.4 (cis_rsyslog_config_*).
+cis_rsyslog_createmode_dropin: /etc/rsyslog.d/20-cis-rhel9-file-create-mode.conf
 
 # 6.1.2.4, 6.1.2.5: the owner, group and modes the role sets on /etc/rsyslog.conf and the .conf
 # files of /etc/rsyslog.d (cis_rsyslog_config_mode) and on the /etc/rsyslog.d folder
@@ -794,6 +805,9 @@ cis_rsyslog_tls_driver: gtls
 # block shapes that drop-in. Forwarding is configured only by this Level 2 control: at Level 1
 # the manual 6.1.2.9 just lists what the host forwards.
 cis_rsyslog_remote_host: ""
+# The forwarding drop-in the role owns (a .conf file directly in /etc/rsyslog.d); owner, group and
+# mode as for 6.1.2.3.
+cis_rsyslog_forward_dropin: /etc/rsyslog.d/60-cis-rhel9-forward-tls.conf
 cis_rsyslog_remote_port: 6514
 # The peer authentication mode: x509/name, x509/certvalid, x509/fingerprint or anon (anon
 # encrypts but does not authenticate the receiver).
@@ -812,6 +826,10 @@ cis_rsyslog_tls_key_file: ""
 # The retry count and the in-memory queue size of the forwarding action.
 cis_rsyslog_forward_resume_retry_count: 100
 cis_rsyslog_forward_queue_size: 1000
+# The selector (which messages are forwarded: facility.priority, `*.*` is all) and the queue type
+# of the forwarding action (LinkedList, FixedArray, Direct or Disk).
+cis_rsyslog_forward_selector: "*.*"
+cis_rsyslog_forward_queue_type: LinkedList
 
 # 6.1.3.1: the log file access. Files under /var/log (not the audit logs, not links) fall into
 # classes by name and owner; each class has the most permissive mode the role leaves a file with
@@ -833,4 +851,13 @@ cis_logfile_package_group: root
 cis_logfile_cloud_mode: "0644"
 cis_logfile_cloud_group: root
 cis_logfile_service_mode: "0640"
+# 6.1.3.1: the file name patterns (shell wildcards) of the login, journal, package and cloud classes.
+# The login, journal and cloud patterns match the file name; the package patterns match the path
+# below /var/log. And the directories directly under /var/log that are not read (the audit logs
+# are section 6.2's).
+cis_logfile_login_patterns: ["wtmp*", "btmp*", "lastlog*"]
+cis_logfile_journal_patterns: ["*.journal", "*.journal~"]
+cis_logfile_package_patterns: ["apt/*", "dnf.*", "dnf5.log", "hawkey.log*", "zypp/*", "zypper.log*", "yum.log*"]
+cis_logfile_cloud_patterns: ["cloud-init.log*", "localmessages*", "waagent.log*"]
+cis_logfile_skip_dirs: [audit]
 ...

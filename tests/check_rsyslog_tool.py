@@ -13,6 +13,10 @@ tool = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tool)
 
 failures = []
+import grp
+import pwd
+OWNER = pwd.getpwuid(os.getuid()).pw_name
+GROUP = grp.getgrgid(os.getgid()).gr_name
 
 
 def check(name, got, want):
@@ -33,7 +37,9 @@ authpriv.* /var/log/secure
 *.emerg :omusrmsg:*
 """
 EXPECT = {"port": "6514", "mode": "1", "auth": ["x509/name", "x509/certvalid", "x509/fingerprint", "anon"],
-          "create_forbidden_bits": "0137"}
+          "create_forbidden_bits": "0137", "tls_drivers": ["gtls", "ossl"],
+          "listener_modules": ["imtcp", "imudp", "imptcp", "imrelp"],
+          "listener_directives": ["InputTCPServerRun", "UDPServerRun", "InputPTCPServerRun", "InputRELPServerRun"]}
 
 
 def build(files, modes=None):
@@ -140,21 +146,39 @@ check("dropin differs", r["dropins"], {"/etc/rsyslog.d/20-x.conf": "differs"})
 # Apply: a write that the validator rejects is rolled back, a refused path is never written.
 root = build({"/etc/rsyslog.conf": CONF, "/etc/rsyslog.d/old.conf": "old\n"}, {"/etc/rsyslog.d/old.conf": 0o600})
 tool.ROOT = root
-bad = tool.apply({"writes": [{"path": "/etc/rsyslog.d/new.conf", "content": "new\n", "mode": "0640"},
-                             {"path": "/etc/rsyslog.d/old.conf", "content": "changed\n", "mode": "0640"}],
+bad = tool.apply({"writes": [{"path": "/etc/rsyslog.d/new.conf", "content": "new\n", "mode": "0640", "owner": OWNER, "group": GROUP},
+                             {"path": "/etc/rsyslog.d/old.conf", "content": "changed\n", "mode": "0640", "owner": OWNER, "group": GROUP}],
                   "removes": [], "validator": ["false"]})
 check("rollback exit", bad, 1)
 check("rollback removes new file", os.path.exists(root + "/etc/rsyslog.d/new.conf"), False)
 check("rollback restores content", open(root + "/etc/rsyslog.d/old.conf").read(), "old\n")
 check("rollback restores mode", stat.S_IMODE(os.stat(root + "/etc/rsyslog.d/old.conf").st_mode), 0o600)
-check("refused path", tool.apply({"writes": [{"path": "/etc/passwd", "content": "x", "mode": "0600"}], "validator": ["true"]}), 1)
-ok = tool.apply({"writes": [{"path": "/etc/rsyslog.d/new.conf", "content": "new\n", "mode": "0640"}],
+check("refused path", tool.apply({"writes": [{"path": "/etc/passwd", "content": "x", "mode": "0600", "owner": OWNER, "group": GROUP}], "validator": ["true"]}), 1)
+ok = tool.apply({"writes": [{"path": "/etc/rsyslog.d/new.conf", "content": "new\n", "mode": "0640", "owner": OWNER, "group": GROUP}],
                  "removes": ["/etc/rsyslog.d/old.conf"], "validator": ["true"]})
 check("apply write and remove", (ok, os.path.exists(root + "/etc/rsyslog.d/new.conf"), os.path.exists(root + "/etc/rsyslog.d/old.conf")),
       (0, True, False))
 check("new file mode", stat.S_IMODE(os.stat(root + "/etc/rsyslog.d/new.conf").st_mode), 0o640)
-check("unchanged second apply", tool.apply({"writes": [{"path": "/etc/rsyslog.d/new.conf", "content": "new\n", "mode": "0640"}],
+check("unchanged second apply", tool.apply({"writes": [{"path": "/etc/rsyslog.d/new.conf", "content": "new\n", "mode": "0640", "owner": OWNER, "group": GROUP}],
                                             "validator": ["false"]}), 0)
+
+# The caller must pass every benchmark value: a missing one stops the scan with a clear message.
+try:
+    scan(build({"/etc/rsyslog.conf": CONF}), expect={"mode": "1"})
+    check("missing expect value stops the scan", "no error", "SystemExit")
+except SystemExit as exc:
+    check("missing expect message", "expect.auth" in str(exc) and "expect.listener_modules" in str(exc), True)
+# A listener module the caller does not list is not a listener.
+r = scan(build({"/etc/rsyslog.conf": CONF + 'module(load="imtcp")\n'}),
+         expect=dict(EXPECT, listener_modules=["imudp"], listener_directives=["UDPServerRun"]))
+check("listener list comes from the caller", r["listeners"]["ok"], True)
+# A write for an owner that does not exist is rolled back, not written with another owner.
+root = build({"/etc/rsyslog.conf": CONF, "/etc/rsyslog.d/old.conf": "old\n"})
+tool.ROOT = root
+check("unknown owner rolls back", tool.apply({"writes": [{"path": "/etc/rsyslog.d/z.conf", "content": "z\n", "mode": "0640",
+                                                            "owner": "no-such-user-x", "group": "no-such-group-x"}],
+                                              "validator": ["true"]}), 1)
+check("unknown owner leaves nothing", os.listdir(root + "/etc/rsyslog.d"), ["old.conf"])
 
 # The scan output is JSON the role can parse.
 json.dumps(scan(build({"/etc/rsyslog.conf": CONF})))
