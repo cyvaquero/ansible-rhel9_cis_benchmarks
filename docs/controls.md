@@ -313,26 +313,26 @@ yet. `implemented`: the control has its task file at
 
 | CIS ID | Title | Profile | Type | Disposition | Status | Notes |
 |---|---|---|---|---|---|---|
-| 6.1.1.1 | Ensure journald service is active | L1 Server, L1 Workstation | Automated | implement | planned |  |
-| 6.1.1.2 | Ensure systemd-journal-remote is not in use | L1 Server, L1 Workstation | Automated | implement | planned |  |
-| 6.1.1.3 | Ensure journald is configured to send logs to rsyslog | L1 Server, L1 Workstation | Automated | implement | planned | Only when rsyslog is the chosen logger |
-| 6.1.1.4 | Ensure journald log file rotation is configured | L1 Server, L1 Workstation | Manual | manual | planned |  |
-| 6.1.1.5 | Ensure journald log file access is configured | L1 Server, L1 Workstation | Manual | manual | planned |  |
-| 6.1.2.1 | Ensure rsyslog is installed | L1 Server, L1 Workstation | Automated | implement | planned |  |
-| 6.1.2.2 | Ensure rsyslog service is enabled and active | L1 Server, L1 Workstation | Automated | implement | planned |  |
-| 6.1.2.3 | Ensure rsyslog log file creation mode is configured | L1 Server, L1 Workstation | Automated | implement | planned |  |
-| 6.1.2.4 | Ensure access to rsyslog configuration files is configured | L1 Server, L1 Workstation | Automated | implement | planned |  |
-| 6.1.2.5 | Ensure access to the /etc/rsyslog.d directory is configured | L1 Server, L1 Workstation | Automated | implement | planned |  |
-| 6.1.2.6 | Ensure access to the rsyslog work directory is configured | L1 Server, L1 Workstation | Automated | implement | planned |  |
-| 6.1.2.7 | Ensure rsyslog is not configured as a log server | L1 Server, L1 Workstation | Automated | implement | planned |  |
-| 6.1.2.8 | Ensure rsyslog logging rules are configured | L1 Server, L1 Workstation | Manual | manual | planned |  |
-| 6.1.2.9 | Ensure rsyslog is configured to send logs to a remote log host | L1 Server, L1 Workstation | Manual | manual | planned |  |
-| 6.1.2.10 | Ensure a rsyslog TLS network stream driver is installed | L2 Server, L2 Workstation | Automated | implement | planned |  |
-| 6.1.2.11 | Ensure rsyslog network forwarding uses TLS | L2 Server, L2 Workstation | Automated | implement | planned | Only when a remote log host is configured |
-| 6.1.2.12 | Ensure rsyslog TLS CA certificate is configured | L2 Server, L2 Workstation | Manual | manual | planned |  |
-| 6.1.2.13 | Ensure rsyslog TLS client certificate is configured | L2 Server, L2 Workstation | Manual | manual | planned |  |
-| 6.1.2.14 | Ensure logrotate is configured | L1 Server, L1 Workstation | Manual | manual | planned |  |
-| 6.1.3.1 | Ensure access to all logfiles has been configured | L1 Server, L1 Workstation | Automated | implement | planned |  |
+| 6.1.1.1 | Ensure journald service is active | L1 Server, L1 Workstation | Automated | implement | implemented | Static unit: only its state is judged |
+| 6.1.1.2 | Ensure systemd-journal-remote is not in use | L1 Server, L1 Workstation | Automated | implement | implemented | The role never installs the package; it stops and masks the units when they exist |
+| 6.1.1.3 | Ensure journald is configured to send logs to rsyslog | L1 Server, L1 Workstation | Automated | implement | implemented | Only when rsyslog is the chosen logger (`cis_logger`) |
+| 6.1.1.4 | Ensure journald log file rotation is configured | L1 Server, L1 Workstation | Manual | manual | implemented | Report only; applies with either logger |
+| 6.1.1.5 | Ensure journald log file access is configured | L1 Server, L1 Workstation | Manual | manual | implemented | Report only; applies with either logger. 6.1.3.1 tightens existing journal files |
+| 6.1.2.1 | Ensure rsyslog is installed | L1 Server, L1 Workstation | Automated | implement | implemented | Only when rsyslog is the chosen logger (`cis_logger`), as for all of 6.1.2 |
+| 6.1.2.2 | Ensure rsyslog service is enabled and active | L1 Server, L1 Workstation | Automated | implement | implemented |  |
+| 6.1.2.3 | Ensure rsyslog log file creation mode is configured | L1 Server, L1 Workstation | Automated | implement | implemented |  |
+| 6.1.2.4 | Ensure access to rsyslog configuration files is configured | L1 Server, L1 Workstation | Automated | implement | implemented |  |
+| 6.1.2.5 | Ensure access to the /etc/rsyslog.d directory is configured | L1 Server, L1 Workstation | Automated | implement | implemented |  |
+| 6.1.2.6 | Ensure access to the rsyslog work directory is configured | L1 Server, L1 Workstation | Automated | implement | implemented |  |
+| 6.1.2.7 | Ensure rsyslog is not configured as a log server | L1 Server, L1 Workstation | Automated | implement | implemented | A site that is a log server sets `cis_rsyslog_log_server: true`: the listeners stay and are reported |
+| 6.1.2.8 | Ensure rsyslog logging rules are configured | L1 Server, L1 Workstation | Manual | manual | implemented |  |
+| 6.1.2.9 | Ensure rsyslog is configured to send logs to a remote log host | L1 Server, L1 Workstation | Manual | manual | implemented | Report only; the role never forwards in clear text |
+| 6.1.2.10 | Ensure a rsyslog TLS network stream driver is installed | L2 Server, L2 Workstation | Automated | implement | implemented | Install only |
+| 6.1.2.11 | Ensure rsyslog network forwarding uses TLS | L2 Server, L2 Workstation | Automated | implement | implemented | Only when a remote log host is configured (`cis_rsyslog_remote_host`); written at Level 2 only |
+| 6.1.2.12 | Ensure rsyslog TLS CA certificate is configured | L2 Server, L2 Workstation | Manual | manual | implemented | Report only |
+| 6.1.2.13 | Ensure rsyslog TLS client certificate is configured | L2 Server, L2 Workstation | Manual | manual | implemented | Report only |
+| 6.1.2.14 | Ensure logrotate is configured | L1 Server, L1 Workstation | Manual | manual | implemented | Report only |
+| 6.1.3.1 | Ensure access to all logfiles has been configured | L1 Server, L1 Workstation | Automated | implement | implemented | Never loosens a file or changes an owner; skips `/var/log/audit` (6.2) |
 | 6.2.1.1 | Ensure auditd packages are installed | L2 Server, L2 Workstation | Automated | implement | planned |  |
 | 6.2.1.2 | Ensure auditing for processes that start prior to auditd is enabled | L2 Server, L2 Workstation | Automated | implement | planned |  |
 | 6.2.1.3 | Ensure audit_backlog_limit is configured | L2 Server, L2 Workstation | Automated | implement | planned |  |

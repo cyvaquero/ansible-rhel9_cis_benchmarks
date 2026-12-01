@@ -1,0 +1,146 @@
+---
+# Shared logic for the rsyslog access controls (6.1.2.4 to 6.1.2.6). A control file imports this
+# with:
+#   cis_rx_id    the CIS ID
+#   cis_rx_kind  config (/etc/rsyslog.conf and the .conf files of /etc/rsyslog.d), dir (the
+#                /etc/rsyslog.d folder) or work (the rsyslog work directory, which the scan found:
+#                the one the configuration names, /var/lib/rsyslog otherwise)
+# and puts the tags, which every task here inherits, on the import. Needs rsyslog_read.yml.
+#
+# Two things are judged for each path. The benchmark: owned by cis_expect_rsyslog_owner and
+# _group (root) with none of the forbidden permission bits (cis_expect_rsyslog_*_forbidden_bits).
+# The site's setting: the owner, group and mode of the variables of the kind
+# (cis_rsyslog_config_*, cis_rsyslog_work_dir_*). The fix gives every path that fails either the
+# owner, group and mode of the variables exactly, a stricter mode included. A path that passes
+# both is left alone. A control is a finding only when the benchmark still fails after the fix (a
+# site that sets a weaker mode). Without the rsyslog package, or with a path missing, the control
+# is compliant and nothing is created. A symbolic link is never changed (chown and chmod would act
+# on its target); a link in place of the folder or the work directory is a finding. A wanted owner
+# or group that does not exist stops the fix (nothing is written, the control is a finding).
+#
+# The check prints one `fix=<path>|<owner>|<group>|<mode>` line per path to change and `bad=<path>`
+# for each that fails the benchmark, then state=ok, state=diff (only the site's values differ) or
+# state=bad, or state=unfixable. Remediate mode records a finding when something is still wrong
+# after the fix; under --check nothing is fixed, so nothing is recorded then.
+
+- name: "{{ cis_rx_id ~ ' - Work out the owner, group and mode the variables give' }}"
+  ansible.builtin.set_fact:
+    cis_rx_want: >-
+      {{ {'config': {'owner': cis_rsyslog_config_owner, 'group': cis_rsyslog_config_group, 'mode': cis_rsyslog_config_mode,
+                     'forbidden': cis_expect_rsyslog_config_forbidden_bits},
+          'dir': {'owner': cis_rsyslog_config_owner, 'group': cis_rsyslog_config_group, 'mode': cis_rsyslog_config_dir_mode,
+                  'forbidden': cis_expect_rsyslog_dir_forbidden_bits},
+          'work': {'owner': cis_rsyslog_work_dir_owner, 'group': cis_rsyslog_work_dir_group, 'mode': cis_rsyslog_work_dir_mode,
+                   'forbidden': cis_expect_rsyslog_work_dir_forbidden_bits}
+         }[cis_rx_kind] }}
+
+- name: "{{ cis_rx_id ~ ' - Check ownership and mode' }}"
+  ansible.builtin.command:
+    argv: &cis_rx_argv
+      - /bin/sh
+      - -c
+      - |
+        set -u
+        export LC_ALL=C
+        kind=$1 wo=$2 wg=$3 wm=$4 bo=$5 bg=$6 fb=$7 work=$8
+        rpm -q rsyslog >/dev/null 2>&1 || { echo "state=ok"; exit 0; }
+        if ! getent passwd "$wo" >/dev/null 2>&1 || ! getent group "$wg" >/dev/null 2>&1; then
+          echo "state=unfixable"
+          exit 1
+        fi
+        out=""
+        # $1 path: judge one file or folder, adding a fix= line when it has to change.
+        judge() {
+          set -- "$1" $(stat -c '%a %U %G' "$1")
+          mode=$2 owner=$3 grp=$4
+          bad=0
+          [ $(( 0$mode & 0$fb )) -gt 0 ] && bad=1
+          [ "$owner" != "$bo" ] && bad=1
+          [ "$grp" != "$bg" ] && bad=1
+          differs=0
+          [ $(( 0$mode )) -ne $(( 0$wm )) ] && differs=1
+          [ "$owner" != "$wo" ] && differs=1
+          [ "$grp" != "$wg" ] && differs=1
+          if [ "$bad" -eq 1 ] || [ "$differs" -eq 1 ]; then
+            out="$out
+        fix=$1|$wo|$wg|$wm"
+            [ "$bad" -eq 1 ] && out="$out
+        bad=$1"
+          fi
+        }
+        case $kind in
+          config)
+            [ -f /etc/rsyslog.conf ] && [ ! -L /etc/rsyslog.conf ] && judge /etc/rsyslog.conf
+            for f in $(find /etc/rsyslog.d -maxdepth 1 -type f -name '*.conf' 2>/dev/null); do judge "$f"; done ;;
+          dir|work)
+            p=/etc/rsyslog.d
+            [ "$kind" = work ] && p=$work
+            if [ -L "$p" ]; then out="$out
+        bad=$p"
+            elif [ -d "$p" ]; then judge "$p"; fi ;;
+        esac
+        out=$(printf '%s\n' "$out" | sed '/^$/d')
+        if [ -n "$out" ]; then
+          printf '%s\n' "$out"
+          if printf '%s\n' "$out" | grep -q '^bad='; then
+            echo "state=bad"
+            exit 1
+          fi
+          echo "state=diff"
+          exit 0
+        fi
+        echo "state=ok"
+      - sh
+      - "{{ cis_rx_kind }}"
+      - "{{ cis_rx_want.owner }}"
+      - "{{ cis_rx_want.group }}"
+      - "{{ cis_rx_want.mode }}"
+      - "{{ cis_expect_rsyslog_owner }}"
+      - "{{ cis_expect_rsyslog_group }}"
+      - "{{ cis_rx_want.forbidden }}"
+      - "{{ cis_rsyslog_scan.workdir }}"
+  register: cis_rx_check
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: "{{ cis_rx_id ~ ' - Set ownership and mode' }}"
+  ansible.builtin.file:
+    path: "{{ item.split('|')[0] }}"
+    owner: "{{ item.split('|')[1] }}"
+    group: "{{ item.split('|')[2] }}"
+    mode: "{{ item.split('|')[3] }}"
+    follow: false
+  loop: "{{ cis_rx_check.stdout_lines | select('match', '^fix=') | map('regex_replace', '^fix=', '') | list }}"
+  when:
+    - not (cis_audit_only | bool)
+
+- name: "{{ cis_rx_id ~ ' - Check ownership and mode again after the fix' }}"
+  ansible.builtin.command:
+    argv: *cis_rx_argv
+  register: cis_rx_recheck
+  changed_when: false
+  check_mode: false
+  failed_when: false
+  when:
+    - not (cis_audit_only | bool)
+    - not ansible_check_mode
+    - "'state=ok' not in cis_rx_check.stdout_lines"
+
+- name: "{{ cis_rx_id ~ ' - Report an owner or group that does not exist' }}"
+  ansible.builtin.debug:
+    msg: >-
+      The owner or group the variables name for this kind of path does not exist on the host,
+      so nothing is changed.
+  when: "'state=unfixable' in cis_rx_check.stdout_lines"
+
+- name: "{{ cis_rx_id ~ ' - Record the finding' }}"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/finding.yml"
+  vars:
+    cis_finding_id: "{{ cis_rx_id }}"
+  when:
+    - >-
+      ('state=unfixable' in cis_rx_check.stdout_lines)
+      or (cis_audit_only | bool and 'state=bad' in cis_rx_check.stdout_lines)
+      or (cis_rx_recheck is not skipped and 'state=bad' in cis_rx_recheck.stdout_lines)
+...

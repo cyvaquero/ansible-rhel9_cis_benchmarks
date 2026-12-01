@@ -1,0 +1,34 @@
+---
+# 6.1.1.5 (manual) - lists how journald creates its files and which existing journal files are
+# more open than mode 0640: the tmpfiles lines that name the journal files, and every journal
+# file under /var/log/journal and /run/log/journal with a permission bit beyond 0640. It only
+# reads, in both modes, and records no finding: summary.yml lists manual controls. Whether to
+# override the mode is a site decision. 6.1.3.1 removes the excess bits from existing journal
+# files; the role never edits the tmpfiles configuration.
+
+- name: "6.1.1.5 - Read the journal file creation modes and the existing files"
+  ansible.builtin.command:
+    argv:
+      - /bin/bash
+      - -c
+      - |
+        echo "tmpfiles lines for the journal files:"
+        systemd-tmpfiles --cat-config 2>/dev/null | grep -P -- '/var/log/journal/.*\.journal' || echo "none"
+        echo "journal files more open than 0640:"
+        find /var/log/journal /run/log/journal -type f -name '*.journal*' -perm /0137 2>/dev/null | grep . || echo "none"
+  register: cis_check_6_1_1_5
+  changed_when: false
+  check_mode: false
+  failed_when: false
+  tags: &cis_tags_6_1_1_5
+    - "6.1.1.5"
+    - section-6
+    - level-1
+    - server
+    - workstation
+
+- name: "6.1.1.5 - Report the journal file access for review"
+  ansible.builtin.debug:
+    msg: "{{ cis_check_6_1_1_5.stdout_lines | default([]) }}"
+  tags: *cis_tags_6_1_1_5
+...

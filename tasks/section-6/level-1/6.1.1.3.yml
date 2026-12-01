@@ -1,0 +1,119 @@
+---
+# 6.1.1.3 - journald forwards its logs to rsyslog: the effective ForwardToSyslog is yes. Only
+# for cis_logger: rsyslog (level-1.yml imports it then; with journald the control is not
+# applicable). The effective value is the last ForwardToSyslog line of the merged journald
+# configuration (systemd-analyze cat-config). The check judges the benchmark
+# (cis_expect_journald_forward_to_syslog). The fix makes the setting exactly
+# cis_journald_forward_to_syslog (yes or no) in one place: the role's own drop-in
+# (cis_journald_dropin) holds it and every other ForwardToSyslog line in /etc/systemd/journald.conf
+# and /etc/systemd/journald.conf.d is commented out. A line in /usr/lib/systemd or /run that
+# still wins is a finding. journald is reloaded by a handler at the end of the play; nothing
+# later in the run reads the running journald. A control that is not compliant with the
+# benchmark after the fix is a finding; under --check nothing is recorded in remediate mode.
+#
+# The check prints value=<effective value>, foreign=<file> for each file other than the role's
+# that sets the option, state=ok or state=bad (the benchmark verdict) and site=ok or site=bad
+# (the effective value is the wanted one, set only in the role's drop-in, which holds the wanted
+# content); its exit status is 1 when state=bad.
+
+- name: "6.1.1.3 - Handle journald forwarding to rsyslog"
+  tags:
+    - "6.1.1.3"
+    - section-6
+    - level-1
+    - server
+    - workstation
+  vars:
+    cis_6_1_1_3_want: "{{ 'yes' if cis_journald_forward_to_syslog | bool else 'no' }}"
+    cis_6_1_1_3_content: "[Journal]\nForwardToSyslog={{ cis_6_1_1_3_want }}\n"
+  block:
+    - name: "6.1.1.3 - Check the effective ForwardToSyslog"
+      ansible.builtin.command:
+        argv: &cis_6_1_1_3_argv
+          - /bin/bash
+          - -c
+          - |
+            # $1 benchmark value, $2 wanted value, $3 the role's drop-in, $4 the content it holds.
+            export LC_ALL=C
+            eff=$(systemd-analyze cat-config systemd/journald.conf 2>/dev/null \
+              | grep -Pi -- '^\h*ForwardToSyslog\h*=' | tail -n 1 | sed 's/^[^=]*=//' | tr -d '[:space:]' | tr 'A-Z' 'a-z')
+            echo "value=$eff"
+            foreign=0
+            for f in /etc/systemd/journald.conf /etc/systemd/journald.conf.d/*.conf; do
+              [ -f "$f" ] || continue
+              [ "$f" = "$3" ] && continue
+              if grep -Pqi -- '^\h*ForwardToSyslog\h*=' "$f"; then echo "foreign=$f"; foreign=1; fi
+            done
+            site=ok
+            [ "$eff" = "$2" ] || site=bad
+            [ "$foreign" -eq 0 ] || site=bad
+            have=$(cat "$3" 2>/dev/null)
+            want=$(printf '%s' "$4")
+            [ "$have" = "$want" ] || site=bad
+            echo "site=$site"
+            if [ "$eff" != "$1" ]; then echo "state=bad"; exit 1; fi
+            echo "state=ok"
+          - bash
+          - "{{ cis_expect_journald_forward_to_syslog }}"
+          - "{{ cis_6_1_1_3_want }}"
+          - "{{ cis_journald_dropin }}"
+          - "{{ cis_6_1_1_3_content }}"
+      register: cis_check_6_1_1_3
+      changed_when: false
+      check_mode: false
+      failed_when: false
+
+    - name: "6.1.1.3 - Comment out the other ForwardToSyslog lines"
+      ansible.builtin.replace:
+        path: "{{ item | regex_replace('^foreign=', '') }}"
+        regexp: '^(\s*ForwardToSyslog\s*=.*)$'
+        replace: '#\1'
+      loop: "{{ cis_check_6_1_1_3.stdout_lines | select('match', '^foreign=') | list }}"
+      notify: Reload journald
+      when:
+        - not (cis_audit_only | bool)
+        - "'site=bad' in cis_check_6_1_1_3.stdout_lines"
+
+    - name: "6.1.1.3 - Create the journald drop-in folder"
+      ansible.builtin.file:
+        path: "{{ cis_journald_dropin | dirname }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      when:
+        - not (cis_audit_only | bool)
+        - "'site=bad' in cis_check_6_1_1_3.stdout_lines"
+
+    - name: "6.1.1.3 - Write the ForwardToSyslog setting"
+      ansible.builtin.copy:
+        dest: "{{ cis_journald_dropin }}"
+        content: "{{ cis_6_1_1_3_content }}"
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Reload journald
+      when:
+        - not (cis_audit_only | bool)
+        - "'site=bad' in cis_check_6_1_1_3.stdout_lines"
+
+    - name: "6.1.1.3 - Check the effective ForwardToSyslog again after the fix"
+      ansible.builtin.command:
+        argv: *cis_6_1_1_3_argv
+      register: cis_recheck_6_1_1_3
+      changed_when: false
+      check_mode: false
+      failed_when: false
+      when:
+        - not (cis_audit_only | bool)
+        - not ansible_check_mode
+        - "'site=bad' in cis_check_6_1_1_3.stdout_lines"
+
+    - name: "6.1.1.3 - Record the finding"
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/finding.yml"
+      vars:
+        cis_finding_id: "6.1.1.3"
+      when:
+        - "'state=bad' in (cis_recheck_6_1_1_3.stdout_lines | default(cis_check_6_1_1_3.stdout_lines))"
+        - (cis_audit_only | bool) or not ansible_check_mode
+...

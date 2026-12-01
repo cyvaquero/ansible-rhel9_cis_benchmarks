@@ -1,0 +1,18 @@
+---
+# 6.1.2.5 - the /etc/rsyslog.d folder is owned by root:root and not writable by group or others
+# (the benchmark). The fix gives it exactly cis_rsyslog_config_owner, _group and
+# cis_rsyslog_config_dir_mode.
+# Only for cis_logger: rsyslog. The logic is shared in tasks/lib/rsyslog_access.yml.
+
+- name: "6.1.2.5 - Ensure access to the /etc/rsyslog.d directory is configured"
+  ansible.builtin.import_tasks: ../../lib/rsyslog_access.yml
+  vars:
+    cis_rx_id: "6.1.2.5"
+    cis_rx_kind: "dir"
+  tags:
+    - "6.1.2.5"
+    - section-6
+    - level-1
+    - server
+    - workstation
+...

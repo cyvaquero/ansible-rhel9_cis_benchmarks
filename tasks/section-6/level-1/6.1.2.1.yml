@@ -1,0 +1,101 @@
+---
+# 6.1.2.1 - rsyslog is installed. Only for cis_logger: rsyslog (level-1.yml imports it then). The
+# check judges the benchmark (cis_expect_rsyslog_installed). The fix brings the package to the
+# state cis_rsyslog_installed asks for: it installs it with dnf, or, when the site set it to false,
+# removes it when no other installed package needs it (an rpm erase test decides, dependents are
+# never removed). A package that something else needs stays installed with a message. The role
+# touches nothing else: the service state is 6.1.2.2's, the configuration the other controls'.
+# Audit mode only records a finding. A control that is not compliant with the benchmark after the
+# fix is a finding (a removed rsyslog is found on every run); under --check nothing changes and
+# nothing is recorded in remediate mode.
+
+- name: "6.1.2.1 - Handle rsyslog"
+  tags:
+    - "6.1.2.1"
+    - section-6
+    - level-1
+    - server
+    - workstation
+  block:
+    - name: "6.1.2.1 - Check rsyslog is installed"
+      ansible.builtin.command:
+        argv: &cis_rsyslog_pkg_argv
+          - rpm
+          - -q
+          - rsyslog
+      register: cis_check_6_1_2_1
+      changed_when: false
+      check_mode: false
+      failed_when: false
+
+    - name: "6.1.2.1 - Install rsyslog"
+      ansible.builtin.dnf:
+        name: rsyslog
+        state: present
+      when:
+        - not (cis_audit_only | bool)
+        - cis_rsyslog_installed | bool
+        - cis_check_6_1_2_1.rc != 0
+
+    # Read-only: it only asks rpm whether nothing installed needs rsyslog.
+    - name: "6.1.2.1 - Check whether another package needs rsyslog"
+      ansible.builtin.command:
+        argv:
+          - rpm
+          - -e
+          - --test
+          - rsyslog
+      register: cis_check_6_1_2_1_erase
+      changed_when: false
+      check_mode: false
+      failed_when: false
+      when:
+        - not (cis_audit_only | bool)
+        - not (cis_rsyslog_installed | bool)
+        - cis_check_6_1_2_1.rc == 0
+
+    - name: "6.1.2.1 - Remove rsyslog"
+      ansible.builtin.dnf:
+        name: rsyslog
+        state: absent
+      when:
+        - cis_check_6_1_2_1_erase is not skipped
+        - cis_check_6_1_2_1_erase.rc == 0
+
+    - name: "6.1.2.1 - Report that rsyslog was kept"
+      ansible.builtin.debug:
+        msg: rsyslog stays installed because another installed package needs it.
+      when:
+        - cis_check_6_1_2_1_erase is not skipped
+        - cis_check_6_1_2_1_erase.rc != 0
+
+    - name: "6.1.2.1 - Check again after the fix"
+      ansible.builtin.command:
+        argv: *cis_rsyslog_pkg_argv
+      register: cis_recheck_6_1_2_1
+      changed_when: false
+      check_mode: false
+      failed_when: false
+      when:
+        - not (cis_audit_only | bool)
+        - not ansible_check_mode
+        - (cis_check_6_1_2_1.rc == 0) != (cis_rsyslog_installed | bool)
+
+    - name: "6.1.2.1 - Record the finding when the check fails in audit mode"
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/finding.yml"
+      vars:
+        cis_finding_id: "6.1.2.1"
+      when:
+        - cis_audit_only | bool
+        - (cis_check_6_1_2_1.rc == 0) != (cis_expect_rsyslog_installed | bool)
+
+    # Under --check the fix does not happen, so remediate mode records nothing then.
+    - name: "6.1.2.1 - Record the finding when the fix did not take effect"
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/finding.yml"
+      vars:
+        cis_finding_id: "6.1.2.1"
+      when:
+        - not (cis_audit_only | bool)
+        - not ansible_check_mode
+        - ((cis_recheck_6_1_2_1.rc | default(cis_check_6_1_2_1.rc)) == 0) != (cis_expect_rsyslog_installed | bool)
+...

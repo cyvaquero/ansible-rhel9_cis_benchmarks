@@ -1,0 +1,23 @@
+---
+# 6.1.1.1 - systemd-journald is active. It is a static unit, so only its state is judged, never
+# its enablement. The check judges the benchmark (cis_expect_journald_active); the fix unmasks
+# and starts the unit, or stops it, exactly as cis_journald_active says. The logic is shared in
+# tasks/lib/log_service.yml.
+
+- name: "6.1.1.1 - Ensure journald service is active"
+  ansible.builtin.import_tasks: ../../lib/log_service.yml
+  vars:
+    cis_ls_id: "6.1.1.1"
+    cis_ls_name: "journald"
+    cis_ls_units: [systemd-journald.service]
+    cis_ls_expect_enabled: "any"
+    cis_ls_expect_active: "{{ 'yes' if cis_expect_journald_active | bool else 'no' }}"
+    cis_ls_want_enabled: "any"
+    cis_ls_want_active: "{{ 'yes' if cis_journald_active | bool else 'no' }}"
+  tags:
+    - "6.1.1.1"
+    - section-6
+    - level-1
+    - server
+    - workstation
+...

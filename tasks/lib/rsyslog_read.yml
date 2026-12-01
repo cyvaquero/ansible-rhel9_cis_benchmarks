@@ -1,0 +1,72 @@
+---
+# Reads the rsyslog configuration of the host (files/rsyslog_tool.py scan, read-only) into the
+# fact cis_rsyslog_scan, and whether the rsyslog package is installed into cis_rsyslog_present
+# (without it the rsyslog controls are not applicable). It passes the scanner what the site
+# configured (the create mode, whether the host is a log server, the wanted content of the
+# role's two drop-ins) and the benchmark limits (cis_expect_* constants). The two drop-in
+# contents are also facts, cis_rsyslog_createmode_content and cis_rsyslog_forward_content, which
+# the controls that write them use. Include it again after a change to see the result. It
+# carries the always tag, as finding.yml does, so a run limited to one control still has it.
+
+- name: "6.1.2 - Check the rsyslog package is installed"
+  ansible.builtin.command:
+    argv: [rpm, -q, rsyslog]
+  register: cis_rsyslog_rpm
+  changed_when: false
+  check_mode: false
+  failed_when: false
+  tags:
+    - always
+
+- name: "6.1.2 - Work out the content of the role's rsyslog drop-ins"
+  ansible.builtin.set_fact:
+    cis_rsyslog_present: "{{ cis_rsyslog_rpm.rc == 0 }}"
+    cis_rsyslog_createmode_content: "{{ lookup('ansible.builtin.template', role_path ~ '/templates/rsyslog_create_mode.conf.j2') }}"
+    cis_rsyslog_forward_content: "{{ lookup('ansible.builtin.template', role_path ~ '/templates/rsyslog_forward_tls.conf.j2') }}"
+  tags:
+    - always
+
+- name: "6.1.2 - Read the rsyslog configuration"
+  ansible.builtin.command:
+    argv:
+      - "{{ cis_logging_python }}"
+      - -c
+      - "{{ lookup('ansible.builtin.file', role_path ~ '/files/rsyslog_tool.py') }}"
+      - scan
+      - "{{ cis_rsyslog_scan_params | to_json }}"
+  vars:
+    cis_rsyslog_scan_params:
+      create_mode: "{{ cis_rsyslog_file_create_mode }}"
+      log_server: "{{ cis_rsyslog_log_server | bool }}"
+      expect:
+        create_forbidden_bits: "{{ cis_expect_rsyslog_create_mode_forbidden_bits }}"
+        port: "{{ cis_expect_rsyslog_remote_port }}"
+        mode: "{{ cis_expect_rsyslog_tls_driver_mode }}"
+        auth: "{{ cis_expect_rsyslog_tls_auth_modes }}"
+      dropins: >-
+        {{ {cis_rsyslog_createmode_dropin: cis_rsyslog_createmode_content,
+            cis_rsyslog_forward_dropin: cis_rsyslog_forward_content} }}
+  register: cis_rsyslog_scan_read
+  changed_when: false
+  check_mode: false
+  failed_when: false
+  tags:
+    - always
+
+- name: "6.1.2 - Stop when the rsyslog configuration cannot be read"
+  ansible.builtin.assert:
+    that:
+      - cis_rsyslog_scan_read.rc == 0
+      - cis_rsyslog_scan_read.stdout | length > 0
+    fail_msg: >-
+      The rsyslog scan failed (rc {{ cis_rsyslog_scan_read.rc | default('unknown') }}): {{ cis_rsyslog_scan_read.stderr | default('') }}
+    quiet: true
+  tags:
+    - always
+
+- name: "6.1.2 - Record the rsyslog configuration"
+  ansible.builtin.set_fact:
+    cis_rsyslog_scan: "{{ cis_rsyslog_scan_read.stdout | from_json }}"
+  tags:
+    - always
+...

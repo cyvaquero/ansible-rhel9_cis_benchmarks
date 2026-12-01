@@ -1,0 +1,110 @@
+---
+# Shared logic for the logging service controls (6.1.1.1, 6.1.1.2, 6.1.2.2). A control file
+# imports this with:
+#   cis_ls_id             the CIS ID
+#   cis_ls_name           a short label for the task names
+#   cis_ls_units          the systemd units, a list
+#   cis_ls_package        optional, default "": a package the units belong to; without it the
+#                         control is compliant and nothing is installed or changed
+#   cis_ls_expect_enabled the benchmark's enablement: yes, no or any (a static unit has none)
+#   cis_ls_expect_active  the benchmark's state: yes or no
+#   cis_ls_want_enabled   the site's enablement (yes, no or any) and cis_ls_want_active (yes or
+#                         no): the role variables, which the fix makes true exactly
+#   cis_ls_mask_off       optional, default no: yes masks a unit the site wants neither enabled
+#                         nor active (a masked unit cannot be started by a dependency either)
+# and puts the tags, which every task here inherits, on the import.
+#
+# The check judges the benchmark (state=ok or state=bad) and the site's wishes (site=ok or
+# site=bad), per unit: it prints fix:<unit> for a unit that differs from the site's wishes
+# and bad:<unit> for one that fails the benchmark. A unit the host does not have is compliant
+# and left alone. A unit counts as enabled when systemd's UnitFileState is enabled or
+# enabled-runtime and as active when ActiveState is active. The fix unmasks (when the site wants
+# the unit enabled or active), enables or disables (not for a static unit), starts or stops it,
+# and masks it when cis_ls_mask_off says so. A control still failing the benchmark after the fix
+# is a finding (a weaker site value is found on every run); under --check nothing changes and
+# nothing is recorded in remediate mode. Task names are one template expression because the
+# CIS ID must come first. Needs finding.yml.
+
+- name: "{{ cis_ls_id ~ ' - Check the ' ~ cis_ls_name ~ ' state' }}"
+  ansible.builtin.command:
+    argv: &cis_ls_argv
+      - /bin/sh
+      - -c
+      - |
+        # $1 units, $2 package, $3-$4 benchmark enabled/active, $5-$6 site enabled/active, $7 mask-off.
+        units=$1 pkg=$2 xen=$3 xac=$4 wen=$5 wac=$6 mask=$7
+        if [ -n "$pkg" ] && ! rpm -q "$pkg" >/dev/null 2>&1; then echo "state=ok"; echo "site=ok"; exit 0; fi
+        bad=0
+        site=ok
+        for u in $units; do
+          load=$(systemctl show -p LoadState --value "$u" 2>/dev/null)
+          case "$load" in ""|not-found) continue ;; esac
+          ufs=$(systemctl show -p UnitFileState --value "$u" 2>/dev/null)
+          act=$(systemctl show -p ActiveState --value "$u" 2>/dev/null)
+          case "$ufs" in enabled|enabled-runtime) en=yes ;; *) en=no ;; esac
+          case "$ufs" in masked|masked-runtime) masked=yes ;; *) masked=no ;; esac
+          [ "$act" = active ] && ac=yes || ac=no
+          unitbad=0
+          [ "$xen" != any ] && [ "$en" != "$xen" ] && unitbad=1
+          [ "$ac" != "$xac" ] && unitbad=1
+          [ "$unitbad" -eq 1 ] && { echo "bad:$u"; bad=1; }
+          fix=0
+          [ "$wen" != any ] && [ "$en" != "$wen" ] && fix=1
+          [ "$ac" != "$wac" ] && fix=1
+          if [ "$wen" = yes ] || [ "$wac" = yes ]; then
+            [ "$masked" = yes ] && fix=1
+          elif [ "$mask" = yes ] && [ "$wen" != yes ]; then
+            [ "$masked" = no ] && fix=1
+          fi
+          [ "$fix" -eq 1 ] && { echo "fix:$u"; site=bad; }
+        done
+        echo "site=$site"
+        if [ "$bad" -eq 1 ]; then echo "state=bad"; exit 1; fi
+        echo "state=ok"
+      - sh
+      - "{{ cis_ls_units | join(' ') }}"
+      - "{{ cis_ls_package | default('') }}"
+      - "{{ cis_ls_expect_enabled }}"
+      - "{{ cis_ls_expect_active }}"
+      - "{{ cis_ls_want_enabled }}"
+      - "{{ cis_ls_want_active }}"
+      - "{{ cis_ls_mask_off | default('no') }}"
+  register: cis_ls_check
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: "{{ cis_ls_id ~ ' - Make the ' ~ cis_ls_name ~ ' units as the site wants' }}"
+  ansible.builtin.systemd:
+    name: "{{ item | regex_replace('^fix:', '') }}"
+    masked: >-
+      {{ false if (cis_ls_want_enabled == 'yes' or cis_ls_want_active == 'yes')
+         else (true if ((cis_ls_mask_off | default('no')) == 'yes' and cis_ls_want_enabled != 'yes') else omit) }}
+    enabled: >-
+      {{ omit if (cis_ls_want_enabled == 'any'
+                  or (cis_ls_want_enabled != 'yes' and cis_ls_want_active != 'yes' and (cis_ls_mask_off | default('no')) == 'yes'))
+         else (cis_ls_want_enabled == 'yes') }}
+    state: "{{ 'started' if cis_ls_want_active == 'yes' else 'stopped' }}"
+  loop: "{{ cis_ls_check.stdout_lines | select('match', '^fix:') | list }}"
+  when: not (cis_audit_only | bool)
+
+- name: "{{ cis_ls_id ~ ' - Check the ' ~ cis_ls_name ~ ' state again after the fix' }}"
+  ansible.builtin.command:
+    argv: *cis_ls_argv
+  register: cis_ls_recheck
+  changed_when: false
+  check_mode: false
+  failed_when: false
+  when:
+    - not (cis_audit_only | bool)
+    - not ansible_check_mode
+    - "'site=bad' in cis_ls_check.stdout_lines"
+
+- name: "{{ cis_ls_id ~ ' - Record the finding' }}"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/finding.yml"
+  vars:
+    cis_finding_id: "{{ cis_ls_id }}"
+  when:
+    - "'state=bad' in (cis_ls_recheck.stdout_lines | default(cis_ls_check.stdout_lines))"
+    - (cis_audit_only | bool) or not ansible_check_mode
+...

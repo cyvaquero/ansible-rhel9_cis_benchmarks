@@ -1,0 +1,47 @@
+---
+# Applies a change to the rsyslog configuration (files/rsyslog_tool.py apply) and checks it. A
+# control imports this with:
+#   cis_ra_id       the CIS ID, for the task names
+#   cis_ra_edits    a list of {file, regexp, replace} edits taken from the scan
+#   cis_ra_writes   a list of {path, content, mode, owner, group} files to write
+#   cis_ra_removes  a list of paths to remove
+# and puts the tags on the import. The tool edits only /etc/rsyslog.conf and the .conf files of
+# /etc/rsyslog.d. After the change it validates the whole configuration with rsyslogd -N1 and,
+# when that fails, puts every file back as it was: the old configuration stays in place and
+# rsyslog is not restarted. A change that stays notifies the Try-restart rsyslog handler, which
+# restarts rsyslog at the end of the play only when it is running. Nothing later in the run reads
+# the running rsyslog, so no restart is needed before then. The rsyslog fact is read again after a
+# change. Remediate mode only; under --check nothing is applied.
+# Needs rsyslog_read.yml to have run.
+
+- name: "{{ cis_ra_id ~ ' - Apply the rsyslog change and validate the configuration' }}"
+  ansible.builtin.command:
+    argv:
+      - "{{ cis_logging_python }}"
+      - -c
+      - "{{ lookup('ansible.builtin.file', role_path ~ '/files/rsyslog_tool.py') }}"
+      - apply
+      - "{{ {'edits': cis_ra_edits, 'writes': cis_ra_writes, 'removes': cis_ra_removes} | to_json }}"
+  register: cis_ra_result
+  changed_when: "'result=changed' in cis_ra_result.stdout_lines"
+  failed_when: false
+  notify: Try-restart rsyslog
+  when:
+    - not (cis_audit_only | bool)
+    - (cis_ra_edits | length > 0) or (cis_ra_writes | length > 0) or (cis_ra_removes | length > 0)
+
+- name: "{{ cis_ra_id ~ ' - Report a change that was not kept' }}"
+  ansible.builtin.debug:
+    msg: >-
+      The rsyslog change was not kept and the old configuration is in place:
+      {{ cis_ra_result.stdout_lines | select('match', '^(result|detail)=') | join('; ') }}
+  when:
+    - cis_ra_result is not skipped
+    - cis_ra_result.stdout_lines | select('match', '^result=(rolledback|refused)$') | list | length > 0
+
+- name: "{{ cis_ra_id ~ ' - Read the rsyslog configuration again after the change' }}"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/lib/rsyslog_read.yml"
+  when:
+    - cis_ra_result is not skipped
+    - cis_ra_result is changed
+...

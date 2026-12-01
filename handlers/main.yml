@@ -44,4 +44,18 @@
       - -c
       - '[ ! -x /usr/sbin/sshd ] || { /usr/sbin/sshd -t && /usr/bin/systemctl try-reload-or-restart sshd.service; }'
   changed_when: true
+
+# Section 6.1. Both run at the end of the play, after the role has validated the change, and
+# neither can cut the role's connection (sshd keeps running through a journald or rsyslog
+# restart). try-restart leaves a stopped rsyslog stopped (starting it is 6.1.2.2's decision, from
+# cis_rsyslog_active); the systemd module has no try-restart state, so the
+# command-instead-of-module rule is waived. rsyslog configuration is checked with rsyslogd -N1
+# before the change is kept (files/rsyslog_tool.py), so a bad file never reaches this restart.
+- name: Try-restart rsyslog
+  ansible.builtin.command: /usr/bin/systemctl try-restart rsyslog.service  # noqa: command-instead-of-module
+  changed_when: true
+
+- name: Reload journald
+  ansible.builtin.command: /usr/bin/systemctl reload-or-restart systemd-journald.service  # noqa: command-instead-of-module
+  changed_when: true
 ...

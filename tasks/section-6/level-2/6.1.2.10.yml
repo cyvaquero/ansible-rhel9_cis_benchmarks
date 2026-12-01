@@ -1,0 +1,107 @@
+---
+# 6.1.2.10 (Level 2) - a TLS network stream driver package for rsyslog is installed:
+# rsyslog-gnutls or rsyslog-openssl, either satisfies the benchmark. Only for cis_logger: rsyslog.
+# The check judges the benchmark (cis_expect_rsyslog_tls_driver_installed): at least one of the
+# two is installed. The fix makes the package of the chosen driver (cis_rsyslog_tls_driver, gtls
+# or ossl) installed, with dnf, when cis_rsyslog_tls_driver_installed is true, and installs
+# nothing else: it does not configure or restart rsyslog. When it is false it removes the driver
+# packages that are installed and that no other package needs (an rpm erase test decides) and the
+# control is a finding. Audit mode only records a finding. A control that is not compliant with
+# the benchmark after the fix is a finding; under --check nothing changes and nothing is recorded
+# in remediate mode.
+#
+# The check prints state=ok or state=bad (the benchmark verdict), install=<package> for the
+# chosen driver's package when the site wants it and it is missing, and remove=<package> for an
+# installed driver package when the site wants none; its exit status is 1 when state=bad.
+
+- name: "6.1.2.10 - Handle the rsyslog TLS driver package"
+  tags:
+    - "6.1.2.10"
+    - section-6
+    - level-2
+    - server
+    - workstation
+  vars:
+    cis_6_1_2_10_package: "{{ cis_rsyslog_tls_driver_packages[cis_rsyslog_tls_driver] }}"
+  block:
+    - name: "6.1.2.10 - Check a TLS driver package is installed"
+      ansible.builtin.command:
+        argv: &cis_6_1_2_10_argv
+          - /bin/sh
+          - -c
+          - |
+            # $1 the chosen driver's package, $2 whether the site wants a driver (yes or no), $3 every driver
+            # package, $4 whether the benchmark wants one (yes or no).
+            have=0
+            for p in $3; do
+              if rpm -q "$p" >/dev/null 2>&1; then
+                have=1
+                [ "$2" = yes ] || echo "remove=$p"
+              fi
+            done
+            if [ "$2" = yes ] && ! rpm -q "$1" >/dev/null 2>&1; then echo "install=$1"; fi
+            if [ "$have" -eq 0 ] && [ "$4" = yes ]; then echo "state=bad"; exit 1; fi
+            if [ "$have" -eq 1 ] && [ "$4" = no ]; then echo "state=bad"; exit 1; fi
+            echo "state=ok"
+          - sh
+          - "{{ cis_6_1_2_10_package }}"
+          - "{{ 'yes' if cis_rsyslog_tls_driver_installed | bool else 'no' }}"
+          - "{{ cis_rsyslog_tls_driver_packages.values() | join(' ') }}"
+          - "{{ 'yes' if cis_expect_rsyslog_tls_driver_installed | bool else 'no' }}"
+      register: cis_check_6_1_2_10
+      changed_when: false
+      check_mode: false
+      failed_when: false
+
+    - name: "6.1.2.10 - Install the TLS driver package"
+      ansible.builtin.dnf:
+        name: "{{ cis_6_1_2_10_package }}"
+        state: present
+      when:
+        - not (cis_audit_only | bool)
+        - cis_check_6_1_2_10.stdout_lines | select('match', '^install=') | list | length > 0
+
+    # Read-only: it only asks rpm whether nothing installed needs the package.
+    - name: "6.1.2.10 - Check whether another package needs a TLS driver package"
+      ansible.builtin.command:
+        argv:
+          - rpm
+          - -e
+          - --test
+          - "{{ item | regex_replace('^remove=', '') }}"
+      register: cis_check_6_1_2_10_erase
+      changed_when: false
+      check_mode: false
+      failed_when: false
+      loop: "{{ cis_check_6_1_2_10.stdout_lines | select('match', '^remove=') | list }}"
+      when:
+        - not (cis_audit_only | bool)
+
+    - name: "6.1.2.10 - Remove the TLS driver packages nothing else needs"
+      ansible.builtin.dnf:
+        name: "{{ item.item | regex_replace('^remove=', '') }}"
+        state: absent
+      loop: "{{ cis_check_6_1_2_10_erase.results | default([]) | selectattr('rc', 'defined') | selectattr('rc', 'equalto', 0) | list }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: "6.1.2.10 - Check again after the fix"
+      ansible.builtin.command:
+        argv: *cis_6_1_2_10_argv
+      register: cis_recheck_6_1_2_10
+      changed_when: false
+      check_mode: false
+      failed_when: false
+      when:
+        - not (cis_audit_only | bool)
+        - not ansible_check_mode
+        - cis_check_6_1_2_10.stdout_lines | select('match', '^(install|remove)=') | list | length > 0
+
+    - name: "6.1.2.10 - Record the finding"
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/finding.yml"
+      vars:
+        cis_finding_id: "6.1.2.10"
+      when:
+        - "'state=bad' in (cis_recheck_6_1_2_10.stdout_lines | default(cis_check_6_1_2_10.stdout_lines))"
+        - (cis_audit_only | bool) or not ansible_check_mode
+...

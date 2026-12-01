@@ -1,0 +1,35 @@
+---
+# 6.1.2.14 (manual) - lists the log rotation settings of /etc/logrotate.conf and the files of
+# /etc/logrotate.d (the schedule, the number of rotations kept, the maximum age, compression and
+# file creation) for review against the site's retention policy. Only for cis_logger: rsyslog,
+# where logrotate rotates what rsyslog writes. It only reads, in both modes, and records no
+# finding: summary.yml lists manual controls. How long logs are kept is a site decision, so the
+# role never changes the logrotate configuration.
+
+- name: "6.1.2.14 - Read the logrotate settings"
+  ansible.builtin.command:
+    argv:
+      - /bin/bash
+      - -c
+      - |
+        grep -PH -- '^\h*(daily|weekly|monthly|rotate|maxage|compress|create)\b' /etc/logrotate.conf /etc/logrotate.d/* 2>/dev/null || true
+  register: cis_check_6_1_2_14
+  changed_when: false
+  check_mode: false
+  failed_when: false
+  tags: &cis_tags_6_1_2_14
+    - "6.1.2.14"
+    - section-6
+    - level-1
+    - server
+    - workstation
+
+- name: "6.1.2.14 - Report the logrotate settings for review"
+  ansible.builtin.debug:
+    msg: >-
+      {{ ['logrotate settings (file:setting):']
+         + (cis_check_6_1_2_14.stdout_lines | default([])
+            if (cis_check_6_1_2_14.stdout_lines | default([]) | length > 0)
+            else ['none found']) }}
+  tags: *cis_tags_6_1_2_14
+...

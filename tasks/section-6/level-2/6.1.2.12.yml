@@ -1,0 +1,21 @@
+---
+# 6.1.2.12 (manual, Level 2) - lists the CA files rsyslog is configured with (the global
+# DefaultNetstreamDriverCAFile and the per-action StreamDriver.CAFile settings) and whether each
+# exists. Only for cis_logger: rsyslog, and only when rsyslog is installed. It only reads, in both
+# modes, and records no finding: summary.yml lists manual controls. Whether the CA is a trusted
+# one for your log hosts is a site decision; the role writes cis_rsyslog_tls_ca_file into its own
+# forwarding drop-in (6.1.2.11) and never creates or changes the file.
+
+- name: "6.1.2.12 - Report the rsyslog CA files for review"
+  ansible.builtin.debug:
+    msg: >-
+      {{ ['rsyslog TLS CA files (none means no CA is configured):']
+         + (cis_rsyslog_scan.ca | map('to_json') | list) }}
+  when: cis_rsyslog_present | bool
+  tags:
+    - "6.1.2.12"
+    - section-6
+    - level-2
+    - server
+    - workstation
+...

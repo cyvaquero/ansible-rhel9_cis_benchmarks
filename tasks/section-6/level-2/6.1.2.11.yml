@@ -1,0 +1,59 @@
+---
+# 6.1.2.11 (Level 2) - rsyslog forwards over TLS. Only for cis_logger: rsyslog, only when the
+# rsyslog package is installed and only when the site names a remote log host
+# (cis_rsyslog_remote_host): with it empty (the default) the control does not apply, nothing is
+# forwarded and there is no finding. The check judges the benchmark on the assembled
+# configuration: at least one forwarding action exists and every one names a TLS driver (gtls or
+# ossl) over TCP, runs it in TLS-only mode, sets a peer authentication mode and targets the TLS
+# port (cis_expect_rsyslog_*). The fix writes the role's own drop-in (cis_rsyslog_forward_dropin,
+# rendered from templates/rsyslog_forward_tls.conf.j2) with the driver, the CA file, an optional
+# client certificate and key, and one action that sends every message to the host, from the
+# variables cis_rsyslog_remote_host, _remote_port, _tls_driver, _tls_driver_mode, _tls_auth_mode,
+# _tls_permitted_peers, _tls_ca_file, _tls_cert_file, _tls_key_file, _forward_resume_retry_count
+# and _forward_queue_size. When the host variable is empty again the role removes its own drop-in.
+# The change is validated with rsyslogd -N1 before it stays, an invalid file is rolled back, and
+# rsyslog is restarted by a handler (tasks/lib/rsyslog_apply.yml). A forwarding action the role
+# did not write that is not TLS-protected is never edited or removed (it can be a multi-line
+# action in a file the role does not own): it keeps the control a finding on every run. A weaker
+# site value (port 514, mode 0) is written and reported the same way. Under --check nothing is
+# recorded in remediate mode. Forwarding is configured only here, at Level 2; with Level 1
+# alone the manual 6.1.2.9 only lists the actions.
+
+- name: "6.1.2.11 - Handle rsyslog forwarding over TLS"
+  when: cis_rsyslog_present | bool
+  tags:
+    - "6.1.2.11"
+    - section-6
+    - level-2
+    - server
+    - workstation
+  block:
+    # Worked out once from the scan, as facts: the apply task below re-reads the scan.
+    - name: "6.1.2.11 - Plan the change"
+      ansible.builtin.set_fact:
+        cis_6_1_2_11_writes: >-
+          {{ [{'path': cis_rsyslog_forward_dropin, 'content': cis_rsyslog_forward_content,
+               'mode': cis_rsyslog_config_mode, 'owner': cis_rsyslog_config_owner, 'group': cis_rsyslog_config_group}]
+             if (cis_rsyslog_remote_host | length > 0 and cis_rsyslog_scan.dropins[cis_rsyslog_forward_dropin] != 'same') else [] }}
+        cis_6_1_2_11_removes: >-
+          {{ [cis_rsyslog_forward_dropin]
+             if (cis_rsyslog_remote_host | length == 0 and cis_rsyslog_scan.dropins[cis_rsyslog_forward_dropin] != 'missing') else [] }}
+
+    - name: "6.1.2.11 - Write or remove the TLS forwarding drop-in"
+      ansible.builtin.import_tasks: ../../lib/rsyslog_apply.yml
+      vars:
+        cis_ra_id: "6.1.2.11"
+        cis_ra_edits: []
+        cis_ra_writes: "{{ cis_6_1_2_11_writes }}"
+        cis_ra_removes: "{{ cis_6_1_2_11_removes }}"
+      when: (cis_6_1_2_11_writes | length > 0) or (cis_6_1_2_11_removes | length > 0)
+
+    - name: "6.1.2.11 - Record the finding"
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/finding.yml"
+      vars:
+        cis_finding_id: "6.1.2.11"
+      when:
+        - cis_rsyslog_remote_host | length > 0
+        - not cis_rsyslog_scan.forward.ok
+        - (cis_audit_only | bool) or not ansible_check_mode
+...
