@@ -1,8 +1,33 @@
 ---
-# Section 6, Level 2 controls. Placeholder: controls are added per section.
+# Section 6, Level 2 controls (6.1, logging), one file per control in level-2/.
+#
+# import_tasks, not include_tasks: see tasks/section-1/level-1.yml.
+#
+# The rsyslog controls apply only with cis_logger: rsyslog (see level-1.yml); with journald they
+# are skipped there with a message. They judge the rsyslog configuration level-1.yml reads
+# (cis_rsyslog_scan), which every change re-reads, and Level 2 includes Level 1.
 
-- name: "Section 6 Level 2 - No controls yet"
-  ansible.builtin.debug:
-    msg: "No controls in this file yet"
-    verbosity: 1
+- name: "6.1.2.10 - Ensure a rsyslog TLS network stream driver is installed"
+  ansible.builtin.import_tasks: level-2/6.1.2.10.yml
+  when:
+    - "'6.1.2.10' in cis_selected_controls"
+    - cis_logger == 'rsyslog'
+
+- name: "6.1.2.11 - Ensure rsyslog network forwarding uses TLS"
+  ansible.builtin.import_tasks: level-2/6.1.2.11.yml
+  when:
+    - "'6.1.2.11' in cis_selected_controls"
+    - cis_logger == 'rsyslog'
+
+- name: "6.1.2.12 - Ensure rsyslog TLS CA certificate is configured"
+  ansible.builtin.import_tasks: level-2/6.1.2.12.yml
+  when:
+    - "'6.1.2.12' in cis_selected_controls"
+    - cis_logger == 'rsyslog'
+
+- name: "6.1.2.13 - Ensure rsyslog TLS client certificate is configured"
+  ansible.builtin.import_tasks: level-2/6.1.2.13.yml
+  when:
+    - "'6.1.2.13' in cis_selected_controls"
+    - cis_logger == 'rsyslog'
 ...

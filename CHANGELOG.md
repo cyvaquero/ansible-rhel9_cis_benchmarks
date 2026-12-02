@@ -8,6 +8,55 @@ implements, then the role's own version.
 
 ## [Unreleased]
 
+## [3.0.0_0.0.38]
+
+### Added
+
+- Section 6.1 (logging), controls 6.1.1.1 to 6.1.3.1, part 1 of 4 of #10. Level 1: 6.1.1.1 (journald is active), 6.1.1.2 (the
+  `systemd-journal-remote` units are stopped and masked when present), 6.1.1.3 (journald forwards to
+  rsyslog), 6.1.2.1 and 6.1.2.2 (rsyslog installed, enabled and active), 6.1.2.3 (the rsyslog log
+  file creation mode), 6.1.2.4 to 6.1.2.6 (owner, group and mode of the rsyslog configuration
+  files, the `/etc/rsyslog.d` folder and the work directory), 6.1.2.7 (no remote-input listeners) and
+  6.1.3.1 (access to the files under `/var/log`). Level 2: 6.1.2.10 (a TLS stream driver package) and
+  6.1.2.11 (TLS forwarding to a remote log host). 6.1.1.4, 6.1.1.5, 6.1.2.8, 6.1.2.9, 6.1.2.12,
+  6.1.2.13 and 6.1.2.14 are manual: they list what they find (see `docs/review-controls.md`).
+- `cis_logger` (`rsyslog` by default, or `journald`) chooses the logger. With `journald`, 6.1.1.3 and
+  the rsyslog controls 6.1.2.x are skipped as not applicable (the run says so, no finding) and rsyslog
+  is left as it is; 6.1.1.1, 6.1.1.2, 6.1.1.4, 6.1.1.5 and 6.1.3.1 apply with either logger.
+- Every value of section 6.1 is an overridable variable with the benchmark value as its default
+  (`cis_journald_active`, `cis_journal_remote_enabled` and `_active`, `cis_journald_forward_to_syslog`,
+  `cis_rsyslog_installed`, `_enabled`, `_active`, `_file_create_mode`, `_config_owner`, `_config_group`,
+  `_config_mode`, `_config_dir_mode`, `_work_dir_owner`, `_group` and `_mode`, `_log_server`,
+  `_tls_driver_installed`, `_tls_driver`, `_remote_host`, `_remote_port`, `_tls_driver_mode`,
+  `_tls_auth_mode`, `_tls_permitted_peers`, `_tls_ca_file`, `_tls_cert_file`, `_tls_key_file`,
+  `_forward_resume_retry_count`, `_forward_queue_size`, `_forward_queue_type`, `_forward_selector`,
+  the role's own drop-ins (`cis_journald_dropin` and its owner, group, mode and folder mode,
+  `cis_rsyslog_createmode_dropin`, `cis_rsyslog_forward_dropin`), `cis_logfile_<class>_mode`, `_group`
+  and `_patterns`, and `cis_logfile_skip_dirs`).
+  The checks judge the benchmark values kept as `cis_expect_*` constants, and the fix enforces the
+  configured value exactly, as in sections 1 to 5, with one exception: the log files of 6.1.3.1
+  (below). Preflight checks only types and formats, and refuses a client certificate without its
+  key.
+- Remote logging: `cis_rsyslog_remote_host` is empty by default, which means nothing is forwarded and
+  6.1.2.11 does not apply (no finding, and a drop-in the role wrote earlier is removed). A host name
+  makes the Level 2 control write one drop-in with a TLS-only `omfwd` action over TCP to port 6514.
+  A forwarding action the role did not write is never edited; a plain one keeps 6.1.2.11 a finding.
+- Listeners: 6.1.2.7 comments out the remote-input modules and listeners in `/etc/rsyslog.conf` and
+  the `.conf` files of `/etc/rsyslog.d`, line by line; one in a file the role does not edit is
+  reported as a finding. A site that is a log server sets `cis_rsyslog_log_server: true` and the
+  listeners stay.
+- Restarts: every rsyslog change is written and checked with `rsyslogd -N1` before it stays, and put
+  back as it was when the check fails; rsyslog (only when running) and journald are restarted by
+  handlers at the end of the play. Neither can cut the role's connection.
+- 6.1.3.1 removes only the permission bits a log file has beyond its class mode and changes a group
+  only where the benchmark names the fix. It never loosens a file, never changes an owner and never
+  touches a service account's file beyond its mode bits, and it skips `/var/log/audit` (6.2) and
+  links. On a clean RHEL 9 guest the world-readable files of the general class go from 0644 to 0640.
+- `files/rsyslog_tool.py` and `files/logfile_scan.py` with their tests `tests/check_rsyslog_tool.py`
+  and `tests/check_logfile_scan.py`, which CI runs. The scripts hold no benchmark value of their
+  own: the owners, groups, patterns, listener modules and forwarding limits come from the role's
+  variables and `cis_expect_*` constants, and a missing one stops the scan.
+
 ## [3.0.0_0.0.37]
 
 ### Fixed

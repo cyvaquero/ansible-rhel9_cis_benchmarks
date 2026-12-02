@@ -1,0 +1,19 @@
+---
+# 6.1.2.6 - the rsyslog work directory (the one the configuration names, /var/lib/rsyslog
+# otherwise) is owned by root:root and closed to group and others (the benchmark). The fix gives
+# it exactly cis_rsyslog_work_dir_owner, _group and _mode. Only the directory is judged and
+# changed, not the files inside.
+# Only for cis_logger: rsyslog. The logic is shared in tasks/lib/rsyslog_access.yml.
+
+- name: "6.1.2.6 - Ensure access to the rsyslog work directory is configured"
+  ansible.builtin.import_tasks: ../../lib/rsyslog_access.yml
+  vars:
+    cis_rx_id: "6.1.2.6"
+    cis_rx_kind: "work"
+  tags:
+    - "6.1.2.6"
+    - section-6
+    - level-1
+    - server
+    - workstation
+...

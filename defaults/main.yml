@@ -716,4 +716,148 @@ cis_tmout: 900
 # the role is connected as (and the one it becomes) are always left alone, whatever this says.
 # Plain login names; preflight stops the run on anything else.
 cis_account_exceptions: []
+
+# Section 6.1 (logging). Every value below is the benchmark's default; the checks judge the
+# benchmark values (cis_expect_* in vars/main.yml), so a weaker value is written and reported.
+
+# 6.1.1.3, 6.1.2.1 to 6.1.2.14: which logger the host uses to keep its logs. rsyslog (default)
+# applies the rsyslog controls and the journald-to-rsyslog control 6.1.1.3. journald marks those
+# controls not applicable (the run output says so, no finding) and leaves rsyslog installed and
+# running as it is. 6.1.1.1, 6.1.1.2, 6.1.1.4, 6.1.1.5 and 6.1.3.1 apply with either.
+cis_logger: rsyslog
+
+# 6.1.1.1: whether systemd-journald is active. true unmasks and starts it. false stops it (the
+# unit is socket activated, so the next log message starts it again) and is reported as a finding.
+cis_journald_active: true
+
+# 6.1.1.2: whether the systemd-journal-remote receiver units (socket and service) are enabled and
+# active. With both false the role stops and masks them (a host without the package has nothing
+# to do and nothing is installed). A value of true unmasks, enables and starts them as asked and
+# is reported as a finding.
+cis_journal_remote_enabled: false
+cis_journal_remote_active: false
+
+# 6.1.1.3: the ForwardToSyslog value the role writes: true is yes. The role writes it to its own
+# journald drop-in, comments out every other ForwardToSyslog line of /etc/systemd/journald.conf
+# and its drop-in folder, and reloads journald through a handler. false is reported as a finding.
+cis_journald_forward_to_syslog: true
+# 6.1.1.3: the drop-in the role owns (a .conf file directly in /etc/systemd/journald.conf.d), the
+# owner, group and mode it gets and the mode of that folder when the role creates it. The name
+# sorts after the stock files.
+cis_journald_dropin: /etc/systemd/journald.conf.d/60-cis-rhel9.conf
+cis_journald_dropin_owner: root
+cis_journald_dropin_group: root
+cis_journald_dropin_mode: "0644"
+cis_journald_dropin_dir_mode: "0755"
+
+# 6.1.2.1: whether rsyslog should be installed. true installs it when missing (install only: the
+# service and the configuration are the other controls'). false removes it when no other installed
+# package needs it, otherwise it stays and the control is a finding. Not used with
+# cis_logger: journald, which leaves the package alone.
+cis_rsyslog_installed: true
+
+# 6.1.2.2: whether rsyslog is enabled and whether it is active. The role unmasks, enables and
+# starts it, or stops and disables it, to match; false is reported as a finding.
+cis_rsyslog_enabled: true
+cis_rsyslog_active: true
+
+# 6.1.2.3: the file creation mode of the log files rsyslog writes, four octal digits in quotes.
+# Every fileCreateMode or $FileCreateMode directive that holds another value is rewritten to it
+# (a stricter value is replaced too); a host with no such directive gets the role's own drop-in
+# /etc/rsyslog.d/20-cis-rhel9-file-create-mode.conf. The mode is applied only to files rsyslog
+# creates after the next restart (a handler restarts it); existing logs are 6.1.3.1's.
+cis_rsyslog_file_create_mode: "0640"
+# 6.1.2.3: the drop-in the role owns (a .conf file directly in /etc/rsyslog.d). It gets the owner,
+# group and mode of 6.1.2.4 (cis_rsyslog_config_*).
+cis_rsyslog_createmode_dropin: /etc/rsyslog.d/20-cis-rhel9-file-create-mode.conf
+
+# 6.1.2.4, 6.1.2.5: the owner, group and modes the role sets on /etc/rsyslog.conf and the .conf
+# files of /etc/rsyslog.d (cis_rsyslog_config_mode) and on the /etc/rsyslog.d folder
+# (cis_rsyslog_config_dir_mode), whenever they differ (a stricter mode is replaced). Quote modes.
+cis_rsyslog_config_owner: root
+cis_rsyslog_config_group: root
+cis_rsyslog_config_mode: "0640"
+cis_rsyslog_config_dir_mode: "0755"
+
+# 6.1.2.6: the owner, group and mode the role sets on the rsyslog work directory (the
+# directory the configuration names, /var/lib/rsyslog when it names none).
+cis_rsyslog_work_dir_owner: root
+cis_rsyslog_work_dir_group: root
+cis_rsyslog_work_dir_mode: "0700"
+
+# 6.1.2.7: whether this host is meant to be a log server. false (the benchmark) comments out the
+# remote-input listeners (imtcp, imudp, imptcp, imrelp) in /etc/rsyslog.conf and the .conf files
+# of /etc/rsyslog.d; a listener in any other file (one an include line names, a symbolic link) is
+# left alone and reported. true leaves every listener alone and the control reports them.
+cis_rsyslog_log_server: false
+
+# 6.1.2.10: whether a TLS network stream driver package should be installed, and which driver
+# the forwarding uses (6.1.2.11): gtls (package rsyslog-gnutls) or ossl (package
+# rsyslog-openssl). true installs the package of the chosen driver when it is missing and
+# nothing else; false removes the driver packages that no other package needs.
+cis_rsyslog_tls_driver_installed: true
+cis_rsyslog_tls_driver: gtls
+
+# 6.1.2.11 (Level 2): forwarding to a remote log host over TLS. Empty (default) means the host
+# forwards nothing: the control does not apply, there is no finding, and a drop-in the role wrote
+# earlier is removed. A host name or IP address makes the role write the drop-in
+# /etc/rsyslog.d/60-cis-rhel9-forward-tls.conf, which sends every message to it. The rest of this
+# block shapes that drop-in. Forwarding is configured only by this Level 2 control: at Level 1
+# the manual 6.1.2.9 just lists what the host forwards.
+cis_rsyslog_remote_host: ""
+# The forwarding drop-in the role owns (a .conf file directly in /etc/rsyslog.d); owner, group and
+# mode as for 6.1.2.3.
+cis_rsyslog_forward_dropin: /etc/rsyslog.d/60-cis-rhel9-forward-tls.conf
+cis_rsyslog_remote_port: 6514
+# The peer authentication mode: x509/name, x509/certvalid, x509/fingerprint or anon (anon
+# encrypts but does not authenticate the receiver).
+cis_rsyslog_tls_auth_mode: x509/name
+# The stream driver mode: 1 is TLS only, which never falls back to clear text.
+cis_rsyslog_tls_driver_mode: 1
+# The names the receiver's certificate may carry (StreamDriverPermittedPeers). Empty uses the
+# remote host. Plain host names or wildcards such as *.example.com.
+cis_rsyslog_tls_permitted_peers: []
+# 6.1.2.12, 6.1.2.13: the CA file, and the client certificate and key for mutual TLS. The role
+# writes the paths into its drop-in and never creates or changes the files; the certificate and
+# the key are both set or both empty. The default CA file is the system trust bundle.
+cis_rsyslog_tls_ca_file: /etc/pki/tls/certs/ca-bundle.crt
+cis_rsyslog_tls_cert_file: ""
+cis_rsyslog_tls_key_file: ""
+# The retry count and the in-memory queue size of the forwarding action.
+cis_rsyslog_forward_resume_retry_count: 100
+cis_rsyslog_forward_queue_size: 1000
+# The selector (which messages are forwarded: facility.priority, `*.*` is all) and the queue type
+# of the forwarding action (LinkedList, FixedArray, Direct or Disk).
+cis_rsyslog_forward_selector: "*.*"
+cis_rsyslog_forward_queue_type: LinkedList
+
+# 6.1.3.1: the log file access. Files under /var/log (not the audit logs, not links) fall into
+# classes by name and owner; each class has the most permissive mode the role leaves a file with
+# and, for four classes, the group it gives a file whose group the benchmark does not allow. The
+# fix only removes permission bits a file has beyond the class mode (a file already stricter is
+# never loosened) and changes the group only for a file whose group is not allowed; it never
+# changes the owner, and never the group of a service account's file. Quote modes.
+# The classes: general (most files), login (wtmp, btmp, lastlog), journal (*.journal), package
+# (dnf, apt, zypper and yum logs), cloud (cloud-init, localmessages, waagent) and service (a file
+# owned by an account with no login shell, whatever its name).
+cis_logfile_general_mode: "0640"
+cis_logfile_general_group: root
+cis_logfile_login_mode: "0664"
+cis_logfile_login_group: utmp
+cis_logfile_journal_mode: "0640"
+cis_logfile_journal_group: systemd-journal
+cis_logfile_package_mode: "0644"
+cis_logfile_package_group: root
+cis_logfile_cloud_mode: "0644"
+cis_logfile_cloud_group: root
+cis_logfile_service_mode: "0640"
+# 6.1.3.1: the file name patterns (shell wildcards) of the login, journal, package and cloud classes.
+# The login, journal and cloud patterns match the file name; the package patterns match the path
+# below /var/log. And the directories directly under /var/log that are not read (the audit logs
+# are section 6.2's).
+cis_logfile_login_patterns: ["wtmp*", "btmp*", "lastlog*"]
+cis_logfile_journal_patterns: ["*.journal", "*.journal~"]
+cis_logfile_package_patterns: ["apt/*", "dnf.*", "dnf5.log", "hawkey.log*", "zypp/*", "zypper.log*", "yum.log*"]
+cis_logfile_cloud_patterns: ["cloud-init.log*", "localmessages*", "waagent.log*"]
+cis_logfile_skip_dirs: [audit]
 ...

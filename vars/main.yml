@@ -311,4 +311,61 @@ cis_expect_inactive_days_max: 45
 cis_expect_umask: "027"
 cis_expect_tmout_max: 900
 cis_expect_encrypt_methods: [SHA512, YESCRYPT]
+
+# Section 6.1 (logging): the benchmark values the checks judge against. The drop-ins the role owns
+# are variables (defaults/main.yml).
+# 6.1: the Python the logging controls run their scanners with (files/rsyslog_tool.py,
+# files/logfile_scan.py): the interpreter Ansible found on the managed node.
+cis_logging_python: "{{ ansible_facts.python.executable | default('/usr/bin/python3') }}"
+# The values cis_logger accepts.
+cis_valid_loggers: [rsyslog, journald]
+
+# 6.1.1.1, 6.1.1.2, 6.1.2.2: the state of each service. journald is static, so its enablement is
+# not judged ("any").
+cis_expect_journald_active: true
+cis_expect_journal_remote_enabled: false
+cis_expect_journal_remote_active: false
+cis_expect_rsyslog_enabled: true
+cis_expect_rsyslog_active: true
+
+# 6.1.1.3: the ForwardToSyslog value.
+cis_expect_journald_forward_to_syslog: "yes"
+
+# 6.1.2.1, 6.1.2.10: whether rsyslog, and a TLS driver package, should be installed.
+cis_expect_rsyslog_installed: true
+cis_expect_rsyslog_tls_driver_installed: true
+
+# 6.1.2.3 to 6.1.2.6: the permission bits each mode forbids (as find -perm /bits reads them), and
+# the owner and group (root).
+cis_expect_rsyslog_create_mode_forbidden_bits: "0137"
+cis_expect_rsyslog_config_forbidden_bits: "0137"
+cis_expect_rsyslog_dir_forbidden_bits: "0022"
+cis_expect_rsyslog_work_dir_forbidden_bits: "0077"
+cis_expect_rsyslog_owner: root
+cis_expect_rsyslog_group: root
+
+# 6.1.2.7: a host is not a log server.
+cis_expect_rsyslog_log_server: false
+
+# 6.1.2.11: a forwarding action names a TLS driver, runs it in TLS-only mode, sets a peer
+# authentication mode and targets the TLS port.
+cis_expect_rsyslog_remote_port: 6514
+cis_expect_rsyslog_tls_driver_mode: 1
+cis_expect_rsyslog_tls_auth_modes: [x509/name, x509/certvalid, x509/fingerprint, anon]
+# 6.1.2.7: the remote-input modules, and the legacy run directives, that make rsyslog a log server.
+cis_expect_rsyslog_listener_modules: [imtcp, imudp, imptcp, imrelp]
+cis_expect_rsyslog_listener_directives: [InputTCPServerRun, UDPServerRun, InputPTCPServerRun, InputRELPServerRun]
+cis_rsyslog_tls_driver_packages:
+  gtls: rsyslog-gnutls
+  ossl: rsyslog-openssl
+
+# 6.1.3.1: per class of log file the owners and groups the benchmark allows (a service account's
+# own name and group are added for the service class) and the permission bits its mode forbids.
+cis_expect_logfile_classes:
+  general: {owners: [root, syslog], groups: [root, adm], forbidden_bits: "0137"}
+  login: {owners: [root], groups: [root, utmp], forbidden_bits: "0113"}
+  journal: {owners: [root], groups: [root, systemd-journal], forbidden_bits: "0137"}
+  package: {owners: [root], groups: [root, adm], forbidden_bits: "0133"}
+  cloud: {owners: [root, syslog], groups: [root, adm], forbidden_bits: "0133"}
+  service: {owners: [root, syslog], groups: [root, adm], forbidden_bits: "0137"}
 ...

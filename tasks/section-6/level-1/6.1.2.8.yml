@@ -1,0 +1,21 @@
+---
+# 6.1.2.8 (manual) - lists the logging rules in effect in the assembled rsyslog configuration (the
+# selector lines of /etc/rsyslog.conf, its .conf drop-ins and the files they include) for review
+# against the site's policy. Only for cis_logger: rsyslog, and only when rsyslog is installed. It
+# only reads, in both modes, and records no finding: summary.yml lists manual controls. Which
+# facilities and priorities go to which files is a site decision, so the role never changes the
+# rules.
+
+- name: "6.1.2.8 - Report the rsyslog logging rules for review"
+  ansible.builtin.debug:
+    msg: >-
+      {{ ['rsyslog logging rules (facility.priority and destination):']
+         + (cis_rsyslog_scan.rules | map(attribute='text') | list) }}
+  when: cis_rsyslog_present | bool
+  tags:
+    - "6.1.2.8"
+    - section-6
+    - level-1
+    - server
+    - workstation
+...

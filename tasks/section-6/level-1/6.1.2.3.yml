@@ -1,0 +1,54 @@
+---
+# 6.1.2.3 - the rsyslog log file creation mode is 0640 or stricter. Only for cis_logger: rsyslog,
+# and only when the rsyslog package is installed. The scan (files/rsyslog_tool.py, read in
+# level-1.yml) lists every fileCreateMode and $FileCreateMode directive in the assembled
+# configuration. The check judges the benchmark: at least one directive exists and none of them
+# has a permission bit beyond 0640 (cis_expect_rsyslog_create_mode_forbidden_bits). The fix
+# makes every directive hold exactly cis_rsyslog_file_create_mode, also a stricter one: a
+# directive in /etc/rsyslog.conf or a .conf file of /etc/rsyslog.d is rewritten in place (only
+# its digits change), and a host with no directive gets the role's own drop-in
+# (cis_rsyslog_createmode_dropin). A directive in a file the role does not edit (one an include
+# line names, a link) that still differs is a finding. The change is validated with rsyslogd -N1
+# before it stays and rsyslog is restarted by a handler (tasks/lib/rsyslog_apply.yml). The mode
+# applies to files rsyslog creates from then on; the existing logs are 6.1.3.1's. A control that
+# is not compliant with the benchmark after the fix is a finding; under --check nothing is
+# recorded in remediate mode.
+
+- name: "6.1.2.3 - Handle the rsyslog log file creation mode"
+  when: cis_rsyslog_present | bool
+  tags:
+    - "6.1.2.3"
+    - section-6
+    - level-1
+    - server
+    - workstation
+  block:
+    # Worked out once from the scan, as facts: the apply task below re-reads the scan, and a
+    # condition on the scan itself would change under the tasks that follow it.
+    - name: "6.1.2.3 - Plan the change"
+      ansible.builtin.set_fact:
+        cis_6_1_2_3_edits: "{{ cis_rsyslog_scan.create_mode.edits }}"
+        cis_6_1_2_3_writes: >-
+          {{ [{'path': cis_rsyslog_createmode_dropin, 'content': cis_rsyslog_createmode_content,
+               'mode': cis_rsyslog_config_mode, 'owner': cis_rsyslog_config_owner, 'group': cis_rsyslog_config_group}]
+             if (cis_rsyslog_scan.create_mode.need_dropin or cis_rsyslog_scan.dropins[cis_rsyslog_createmode_dropin] == 'differs') else [] }}
+        cis_6_1_2_3_act: >-
+          {{ not (cis_rsyslog_scan.create_mode.site_ok and cis_rsyslog_scan.dropins[cis_rsyslog_createmode_dropin] in ['same', 'missing']) }}
+
+    - name: "6.1.2.3 - Apply the creation mode the site wants"
+      ansible.builtin.import_tasks: ../../lib/rsyslog_apply.yml
+      vars:
+        cis_ra_id: "6.1.2.3"
+        cis_ra_edits: "{{ cis_6_1_2_3_edits }}"
+        cis_ra_writes: "{{ cis_6_1_2_3_writes }}"
+        cis_ra_removes: []
+      when: cis_6_1_2_3_act | bool
+
+    - name: "6.1.2.3 - Record the finding"
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/finding.yml"
+      vars:
+        cis_finding_id: "6.1.2.3"
+      when:
+        - not cis_rsyslog_scan.create_mode.ok
+        - (cis_audit_only | bool) or not ansible_check_mode
+...

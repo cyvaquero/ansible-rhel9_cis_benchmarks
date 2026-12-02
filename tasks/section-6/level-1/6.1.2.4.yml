@@ -1,0 +1,18 @@
+---
+# 6.1.2.4 - /etc/rsyslog.conf and every .conf file of /etc/rsyslog.d are owned by root:root with
+# no group write, no access for others and no execute bit (the benchmark; cis_expect_rsyslog_*).
+# The fix gives them exactly cis_rsyslog_config_owner, _group and _mode.
+# Only for cis_logger: rsyslog. The logic is shared in tasks/lib/rsyslog_access.yml.
+
+- name: "6.1.2.4 - Ensure access to rsyslog configuration files is configured"
+  ansible.builtin.import_tasks: ../../lib/rsyslog_access.yml
+  vars:
+    cis_rx_id: "6.1.2.4"
+    cis_rx_kind: "config"
+  tags:
+    - "6.1.2.4"
+    - section-6
+    - level-1
+    - server
+    - workstation
+...

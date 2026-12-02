@@ -1,0 +1,15 @@
+# Managed by rhel9_cis_benchmarks (6.1.2.11). Changes made here are overwritten by the next run.
+global(
+  DefaultNetstreamDriver="{{ cis_rsyslog_tls_driver }}"
+  DefaultNetstreamDriverCAFile="{{ cis_rsyslog_tls_ca_file }}"
+{% if cis_rsyslog_tls_cert_file | length > 0 %}
+  DefaultNetstreamDriverCertFile="{{ cis_rsyslog_tls_cert_file }}"
+  DefaultNetstreamDriverKeyFile="{{ cis_rsyslog_tls_key_file }}"
+{% endif %}
+)
+{{ cis_rsyslog_forward_selector }} action(type="omfwd" target="{{ cis_rsyslog_remote_host }}" port="{{ cis_rsyslog_remote_port }}" protocol="tcp"
+  StreamDriver="{{ cis_rsyslog_tls_driver }}" StreamDriverMode="{{ cis_rsyslog_tls_driver_mode }}" StreamDriverAuthMode="{{ cis_rsyslog_tls_auth_mode }}"
+{% if cis_rsyslog_tls_auth_mode != 'anon' %}
+  StreamDriverPermittedPeers="{{ (cis_rsyslog_tls_permitted_peers if cis_rsyslog_tls_permitted_peers | length > 0 else [cis_rsyslog_remote_host]) | join(',') }}"
+{% endif %}
+  action.resumeRetryCount="{{ cis_rsyslog_forward_resume_retry_count }}" queue.type="{{ cis_rsyslog_forward_queue_type }}" queue.size="{{ cis_rsyslog_forward_queue_size }}")

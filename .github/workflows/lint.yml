@@ -39,6 +39,10 @@ jobs:
         run: python tests/check_pam_scan.py
       - name: Test the accounts scanner
         run: python tests/check_accounts_scan.py
+      - name: Test the rsyslog tool
+        run: python tests/check_rsyslog_tool.py
+      - name: Test the log file scanner
+        run: python tests/check_logfile_scan.py
       - name: Syntax check
         run: ansible-playbook -i localhost, -e target=localhost --syntax-check tests/syntax.yml
 ...

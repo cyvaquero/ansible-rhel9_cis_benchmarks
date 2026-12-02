@@ -1,0 +1,45 @@
+---
+# 6.1.2.7 - rsyslog is not configured as a log server: no remote-input module is loaded and no
+# listener runs (imtcp, imudp, imptcp, imrelp, in the advanced and the legacy syntax). Only for
+# cis_logger: rsyslog, and only when the rsyslog package is installed. The check judges the
+# benchmark: any such statement in the assembled configuration is a finding. The fix, when
+# cis_rsyslog_log_server is false (the benchmark), comments out each such statement, every line of
+# it, in /etc/rsyslog.conf and the .conf files of /etc/rsyslog.d; a statement in any other file
+# (one an include line names, a link) is left alone and stays a finding. When a site sets
+# cis_rsyslog_log_server to true the role leaves every listener alone and the control still
+# reports them. The change is validated with rsyslogd -N1 before it stays and rsyslog is
+# restarted by a handler (tasks/lib/rsyslog_apply.yml). Under --check nothing is recorded in
+# remediate mode.
+
+- name: "6.1.2.7 - Handle the rsyslog remote listeners"
+  when: cis_rsyslog_present | bool
+  tags:
+    - "6.1.2.7"
+    - section-6
+    - level-1
+    - server
+    - workstation
+  block:
+    # Worked out once from the scan, as facts: the apply task below re-reads the scan.
+    - name: "6.1.2.7 - Plan the change"
+      ansible.builtin.set_fact:
+        cis_6_1_2_7_edits: "{{ cis_rsyslog_scan.listeners.edits }}"
+
+    - name: "6.1.2.7 - Comment out the remote-input listeners"
+      ansible.builtin.import_tasks: ../../lib/rsyslog_apply.yml
+      vars:
+        cis_ra_id: "6.1.2.7"
+        cis_ra_edits: "{{ cis_6_1_2_7_edits }}"
+        cis_ra_writes: []
+        cis_ra_removes: []
+      when: cis_6_1_2_7_edits | length > 0
+
+    - name: "6.1.2.7 - Record the finding"
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/finding.yml"
+      vars:
+        cis_finding_id: "6.1.2.7"
+      when:
+        - not cis_rsyslog_scan.listeners.ok
+        - not (cis_expect_rsyslog_log_server | bool)
+        - (cis_audit_only | bool) or not ansible_check_mode
+...

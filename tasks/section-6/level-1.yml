@@ -1,8 +1,121 @@
 ---
-# Section 6, Level 1 controls. Placeholder: controls are added per section.
+# Section 6, Level 1 controls (6.1, logging), one file per control in level-1/. The Level 2
+# controls of 6.1 are in level-2.yml. Section 6.2 (auditing) is added by its own part.
+#
+# import_tasks, not include_tasks: see tasks/section-1/level-1.yml.
+#
+# cis_logger says which logger the host uses. With rsyslog (the default) the rsyslog controls
+# (6.1.2.x, and 6.1.1.3, which sends journald's logs to rsyslog) apply; with journald they are not
+# applicable: they are skipped with the message below, no finding, and rsyslog is left as it is.
+# 6.1.1.1, 6.1.1.2, 6.1.1.4, 6.1.1.5 and 6.1.3.1 apply with either.
+#
+# The rsyslog configuration (files/rsyslog_tool.py, tasks/lib/rsyslog_read.yml) is read once
+# before 6.1.2.3, after 6.1.2.1 and 6.1.2.2 may have installed or started rsyslog, and again after
+# every change. A change to the rsyslog configuration is validated with rsyslogd -N1 and rolled back
+# when invalid; rsyslog (when running) and journald are restarted by handlers at the end of the
+# play, which cannot cut the role's connection.
 
-- name: "Section 6 Level 1 - No controls yet"
+- name: "6.1 - Report the controls that do not apply to the chosen logger"
   ansible.builtin.debug:
-    msg: "No controls in this file yet"
-    verbosity: 1
+    msg: >-
+      cis_logger is journald, so 6.1.1.3 and the rsyslog controls 6.1.2.1 to 6.1.2.14 do not apply
+      to this host and are skipped (no finding). rsyslog is left as it is.
+  when: cis_logger == 'journald'
+  tags:
+    - section-6
+    - level-1
+
+- name: "6.1.1.1 - Ensure journald service is active"
+  ansible.builtin.import_tasks: level-1/6.1.1.1.yml
+  when: "'6.1.1.1' in cis_selected_controls"
+
+- name: "6.1.1.2 - Ensure systemd-journal-remote is not in use"
+  ansible.builtin.import_tasks: level-1/6.1.1.2.yml
+  when: "'6.1.1.2' in cis_selected_controls"
+
+- name: "6.1.1.3 - Ensure journald is configured to send logs to rsyslog"
+  ansible.builtin.import_tasks: level-1/6.1.1.3.yml
+  when:
+    - "'6.1.1.3' in cis_selected_controls"
+    - cis_logger == 'rsyslog'
+
+- name: "6.1.1.4 - Ensure journald log file rotation is configured"
+  ansible.builtin.import_tasks: level-1/6.1.1.4.yml
+  when: "'6.1.1.4' in cis_selected_controls"
+
+- name: "6.1.1.5 - Ensure journald log file access is configured"
+  ansible.builtin.import_tasks: level-1/6.1.1.5.yml
+  when: "'6.1.1.5' in cis_selected_controls"
+
+- name: "6.1.2.1 - Ensure rsyslog is installed"
+  ansible.builtin.import_tasks: level-1/6.1.2.1.yml
+  when:
+    - "'6.1.2.1' in cis_selected_controls"
+    - cis_logger == 'rsyslog'
+
+- name: "6.1.2.2 - Ensure rsyslog service is enabled and active"
+  ansible.builtin.import_tasks: level-1/6.1.2.2.yml
+  when:
+    - "'6.1.2.2' in cis_selected_controls"
+    - cis_logger == 'rsyslog'
+
+- name: "6.1.2 - Read the rsyslog configuration"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/lib/rsyslog_read.yml"
+  when:
+    - cis_logger == 'rsyslog'
+    - "cis_selected_controls | select('match', '^6\\.1\\.2\\.') | list | length > 0"
+  tags:
+    - always
+
+- name: "6.1.2.3 - Ensure rsyslog log file creation mode is configured"
+  ansible.builtin.import_tasks: level-1/6.1.2.3.yml
+  when:
+    - "'6.1.2.3' in cis_selected_controls"
+    - cis_logger == 'rsyslog'
+
+- name: "6.1.2.4 - Ensure access to rsyslog configuration files is configured"
+  ansible.builtin.import_tasks: level-1/6.1.2.4.yml
+  when:
+    - "'6.1.2.4' in cis_selected_controls"
+    - cis_logger == 'rsyslog'
+
+- name: "6.1.2.5 - Ensure access to the /etc/rsyslog.d directory is configured"
+  ansible.builtin.import_tasks: level-1/6.1.2.5.yml
+  when:
+    - "'6.1.2.5' in cis_selected_controls"
+    - cis_logger == 'rsyslog'
+
+- name: "6.1.2.6 - Ensure access to the rsyslog work directory is configured"
+  ansible.builtin.import_tasks: level-1/6.1.2.6.yml
+  when:
+    - "'6.1.2.6' in cis_selected_controls"
+    - cis_logger == 'rsyslog'
+
+- name: "6.1.2.7 - Ensure rsyslog is not configured as a log server"
+  ansible.builtin.import_tasks: level-1/6.1.2.7.yml
+  when:
+    - "'6.1.2.7' in cis_selected_controls"
+    - cis_logger == 'rsyslog'
+
+- name: "6.1.2.8 - Ensure rsyslog logging rules are configured"
+  ansible.builtin.import_tasks: level-1/6.1.2.8.yml
+  when:
+    - "'6.1.2.8' in cis_selected_controls"
+    - cis_logger == 'rsyslog'
+
+- name: "6.1.2.9 - Ensure rsyslog is configured to send logs to a remote log host"
+  ansible.builtin.import_tasks: level-1/6.1.2.9.yml
+  when:
+    - "'6.1.2.9' in cis_selected_controls"
+    - cis_logger == 'rsyslog'
+
+- name: "6.1.2.14 - Ensure logrotate is configured"
+  ansible.builtin.import_tasks: level-1/6.1.2.14.yml
+  when:
+    - "'6.1.2.14' in cis_selected_controls"
+    - cis_logger == 'rsyslog'
+
+- name: "6.1.3.1 - Ensure access to all logfiles has been configured"
+  ansible.builtin.import_tasks: level-1/6.1.3.1.yml
+  when: "'6.1.3.1' in cis_selected_controls"
 ...

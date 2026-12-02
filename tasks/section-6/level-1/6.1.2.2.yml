@@ -1,0 +1,26 @@
+---
+# 6.1.2.2 - rsyslog is enabled and active. Applies only when the rsyslog package is installed
+# (without it the control is compliant and nothing is installed: 6.1.2.1 decides that). The check
+# judges the benchmark (cis_expect_rsyslog_enabled and _active); the fix unmasks, enables and
+# starts the service, or stops and disables it, exactly as cis_rsyslog_enabled and
+# cis_rsyslog_active say, and a value of false is a finding. The logic is shared in
+# tasks/lib/log_service.yml.
+
+- name: "6.1.2.2 - Ensure rsyslog service is enabled and active"
+  ansible.builtin.import_tasks: ../../lib/log_service.yml
+  vars:
+    cis_ls_id: "6.1.2.2"
+    cis_ls_name: "rsyslog"
+    cis_ls_units: [rsyslog.service]
+    cis_ls_package: "rsyslog"
+    cis_ls_expect_enabled: "{{ 'yes' if cis_expect_rsyslog_enabled | bool else 'no' }}"
+    cis_ls_expect_active: "{{ 'yes' if cis_expect_rsyslog_active | bool else 'no' }}"
+    cis_ls_want_enabled: "{{ 'yes' if cis_rsyslog_enabled | bool else 'no' }}"
+    cis_ls_want_active: "{{ 'yes' if cis_rsyslog_active | bool else 'no' }}"
+  tags:
+    - "6.1.2.2"
+    - section-6
+    - level-1
+    - server
+    - workstation
+...

@@ -1,0 +1,110 @@
+---
+# 6.1.3.1 - access to the log files under /var/log. files/logfile_scan.py puts every regular
+# file (links, directories and /var/log/audit, which section 6.2 covers, are skipped) in a class
+# by its name and owner: login accounting (wtmp, btmp, lastlog), journal (*.journal), package
+# manager logs, cloud logs, service-account logs (an owner that is neither root nor syslog and has
+# no login shell) and general logs. Each class has an owner list, a group list and a most permissive
+# mode in the benchmark (cis_expect_logfile_classes), which the check judges: a file with a
+# permission bit beyond its class mode, an owner or a group outside the lists is a violation.
+#
+# The fix is deliberately narrower than "set the mode exactly" (the semantics of 5.1.1 or 2.4.1.2),
+# because the class modes are ceilings that cover files of different modes (btmp is 0660, wtmp
+# 0664, secure 0600): it removes only the permission bits a file has beyond the site's class
+# mode (cis_logfile_<class>_mode), so a stricter file is never loosened, and it changes the group
+# (cis_logfile_<class>_group) only for a login, journal, package or cloud file, or a general file
+# of root or syslog, whose group the benchmark does not allow. It never changes an owner and never
+# touches a service account's file beyond its mode bits, so a service that writes its own log
+# keeps writing it. A file the fix cannot make compliant (an owner outside the list, a group that
+# is not allowed on a service file) is reported and is a finding, as is a file that a weaker
+# site mode leaves above the benchmark. Remediate mode records a finding when a violation remains
+# after the fix; under --check nothing is fixed, so nothing is recorded then. rsyslog creates its
+# files with the mode of 6.1.2.3, so rotated files start compliant.
+
+- name: "6.1.3.1 - Handle access to the log files"
+  tags:
+    - "6.1.3.1"
+    - section-6
+    - level-1
+    - server
+    - workstation
+  block:
+    - name: "6.1.3.1 - Scan the log files"
+      ansible.builtin.command:
+        argv: &cis_6_1_3_1_argv
+          - "{{ cis_logging_python }}"
+          - -c
+          - "{{ lookup('ansible.builtin.file', role_path ~ '/files/logfile_scan.py') }}"
+          - scan
+          - "{{ cis_6_1_3_1_params | to_json }}"
+      vars: &cis_6_1_3_1_vars
+        cis_6_1_3_1_params:
+          patterns:
+            login: "{{ cis_logfile_login_patterns }}"
+            journal: "{{ cis_logfile_journal_patterns }}"
+            package: "{{ cis_logfile_package_patterns }}"
+            cloud: "{{ cis_logfile_cloud_patterns }}"
+          skip_dirs: "{{ cis_logfile_skip_dirs }}"
+          expect: "{{ cis_expect_logfile_classes }}"
+          site:
+            general: {mode: "{{ cis_logfile_general_mode }}", group: "{{ cis_logfile_general_group }}"}
+            login: {mode: "{{ cis_logfile_login_mode }}", group: "{{ cis_logfile_login_group }}"}
+            journal: {mode: "{{ cis_logfile_journal_mode }}", group: "{{ cis_logfile_journal_group }}"}
+            package: {mode: "{{ cis_logfile_package_mode }}", group: "{{ cis_logfile_package_group }}"}
+            cloud: {mode: "{{ cis_logfile_cloud_mode }}", group: "{{ cis_logfile_cloud_group }}"}
+            service: {mode: "{{ cis_logfile_service_mode }}"}
+      register: cis_check_6_1_3_1
+      changed_when: false
+      check_mode: false
+      failed_when: false
+
+    - name: "6.1.3.1 - Stop when the log files cannot be scanned"
+      ansible.builtin.assert:
+        that:
+          - cis_check_6_1_3_1.rc == 0
+          - cis_check_6_1_3_1.stdout | length > 0
+        fail_msg: >-
+          The log file scan failed (rc {{ cis_check_6_1_3_1.rc | default('unknown') }}): {{ cis_check_6_1_3_1.stderr | default('') }}
+        quiet: true
+
+    - name: "6.1.3.1 - Remove the permission bits the class does not allow"
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        mode: "{{ item.mode }}"
+        group: "{{ item.group | default(omit) }}"
+        follow: false
+      loop: "{{ (cis_check_6_1_3_1.stdout | from_json).fixes }}"
+      loop_control:
+        label: "{{ item.path }}"
+      when: not (cis_audit_only | bool)
+
+    - name: "6.1.3.1 - Scan the log files again after the fix"
+      ansible.builtin.command:
+        argv: *cis_6_1_3_1_argv
+      vars: *cis_6_1_3_1_vars
+      register: cis_recheck_6_1_3_1
+      changed_when: false
+      check_mode: false
+      failed_when: false
+      when:
+        - not (cis_audit_only | bool)
+        - not ansible_check_mode
+        - (cis_check_6_1_3_1.stdout | from_json).fixes | length > 0
+
+    - name: "6.1.3.1 - Report the files that still do not meet the benchmark"
+      ansible.builtin.debug:
+        msg: >-
+          {{ ['Log files outside the benchmark that the role does not change (an owner or group it does not fix, or a site mode above the benchmark):']
+             + ((cis_recheck_6_1_3_1.stdout | default(cis_check_6_1_3_1.stdout) | from_json).violations
+                | map('to_json') | list) }}
+      when:
+        - (cis_recheck_6_1_3_1.stdout | default(cis_check_6_1_3_1.stdout) | from_json).violations | length > 0
+        - (cis_audit_only | bool) or not ansible_check_mode
+
+    - name: "6.1.3.1 - Record the finding"
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/finding.yml"
+      vars:
+        cis_finding_id: "6.1.3.1"
+      when:
+        - (cis_recheck_6_1_3_1.stdout | default(cis_check_6_1_3_1.stdout) | from_json).violations | length > 0
+        - (cis_audit_only | bool) or not ansible_check_mode
+...

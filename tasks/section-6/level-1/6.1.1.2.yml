@@ -1,0 +1,27 @@
+---
+# 6.1.1.2 - the systemd-journal-remote receiver is not in use: neither its socket nor its
+# service is enabled or active. A host without the package has neither unit and is compliant;
+# the role never installs it. The check judges the benchmark (cis_expect_journal_remote_*);
+# the fix stops and masks both units when the site wants both off (the defaults), otherwise it
+# unmasks, enables or disables and starts or stops them as cis_journal_remote_enabled and
+# cis_journal_remote_active say, and the control is then a finding. The logic is shared in
+# tasks/lib/log_service.yml.
+
+- name: "6.1.1.2 - Ensure systemd-journal-remote is not in use"
+  ansible.builtin.import_tasks: ../../lib/log_service.yml
+  vars:
+    cis_ls_id: "6.1.1.2"
+    cis_ls_name: "systemd-journal-remote"
+    cis_ls_units: [systemd-journal-remote.socket, systemd-journal-remote.service]
+    cis_ls_expect_enabled: "{{ 'yes' if cis_expect_journal_remote_enabled | bool else 'no' }}"
+    cis_ls_expect_active: "{{ 'yes' if cis_expect_journal_remote_active | bool else 'no' }}"
+    cis_ls_want_enabled: "{{ 'yes' if cis_journal_remote_enabled | bool else 'no' }}"
+    cis_ls_want_active: "{{ 'yes' if cis_journal_remote_active | bool else 'no' }}"
+    cis_ls_mask_off: "yes"
+  tags:
+    - "6.1.1.2"
+    - section-6
+    - level-1
+    - server
+    - workstation
+...

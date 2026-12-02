@@ -4,7 +4,7 @@ Ansible role that applies the
 [CIS Red Hat Enterprise Linux 9 Benchmark](https://www.cisecurity.org/benchmark/red_hat_linux)
 (v3.0.0) to RHEL 9 hosts.
 
-**Status: pre-alpha (3.0.0_0.0.37).** The role skeleton, preflight check, profile
+**Status: pre-alpha (3.0.0_0.0.38).** The role skeleton, preflight check, profile
 selection, audit mode and lint CI exist, and these controls are implemented:
 
 - kernel modules, 1.1.1.1 to 1.1.1.11;
@@ -27,7 +27,8 @@ selection, audit mode and lint CI exist, and these controls are implemented:
 - SSH server, 5.1.1 to 5.1.23;
 - sudo and su, 5.2.1 to 5.2.12;
 - PAM and authselect, 5.3.1.1 to 5.3.3.4.4;
-- user accounts and environment, 5.4.1.1 to 5.4.3.4 (section 5 is complete).
+- user accounts and environment, 5.4.1.1 to 5.4.3.4 (section 5 is complete);
+- logging, 6.1.1.1 to 6.1.3.1 (section 6.1; 6.2 is still planned).
 
 Every other control is still planned. Do not run this against hosts you care about.
 
@@ -80,7 +81,7 @@ example `cis_rhel_minor_release | int >= 4`.
 It then validates the selection variables below and fails with a clear message on an
 invalid `cis_profile`, a `cis_apply_level_2`, `cis_audit_only` or `cis_fail_on_findings`
 that is not true or false, or a CIS ID in `cis_exclusions` that is not in the benchmark. The
-variables of sections 1 to 5 below are checked for type and format only (a yes/no value, a whole number, a quoted octal mode,
+variables of sections 1 to 6.1 below are checked for type and format only (a yes/no value, a whole number, a quoted octal mode,
 a name, a path, a list), never against the benchmark's bounds; see "Overriding values".
 
 ## Usage (planned)
@@ -130,7 +131,7 @@ ansible-playbook -i inventory site.yml -e target=webservers
 ### Overriding values
 
 Every value a control writes or expects comes from a role variable whose default is the
-benchmark value; the variables for sections 1 to 5 are listed below, and each has a comment in
+benchmark value; the variables for sections 1 to 6.1 are listed below, and each has a comment in
 `defaults/main.yml`. Set one at any Ansible precedence level above the role defaults:
 inventory or `group_vars` / `host_vars`, play `vars`, role parameters, `set_fact` and `-e`.
 Do not edit the role's own files.
@@ -147,7 +148,7 @@ roles:
 - The role enforces the configured value exactly: whenever the host differs from it, the role
   changes the host to it, also when the host is stricter than the benchmark (with the defaults, a
   `kernel.kptr_restrict` of 2 becomes 1, a screen lock delay of 0 becomes 5 and a banner file of
-  mode 0600 becomes 0644; in section 5 a `PASS_MAX_DAYS` of 90 becomes 365 and a private SSH host key
+  mode 0600 becomes 0644; in section 6.1 an rsyslog configuration file of mode 0600 becomes 0640 but a log file is never loosened (see "Logging (6.1)" below); in section 5 a `PASS_MAX_DAYS` of 90 becomes 365 and a private SSH host key
   of mode 0640 becomes 0600). A second run with the same values changes nothing. The checks always
   judge against the benchmark value (constants in `vars/main.yml`, named `cis_expect_*`, which are
   not meant to be overridden): a configured value stricter than the benchmark's passes, a weaker
@@ -157,8 +158,9 @@ roles:
   finding.
 - For a package, the variable is whether it should be installed: the role installs or removes
   the package to match it, and the control reports a finding while the host differs from the
-  benchmark. This holds for every package of sections 2 to 5 (the service and client packages,
-  chrony, bluez, firewalld, iptables-services, ufw, sudo, pam, authselect, libpwquality), with its own variable
+  benchmark. This holds for every package of sections 2 to 6.1 (the service and client packages,
+  chrony, bluez, firewalld, iptables-services, ufw, sudo, pam, authselect, libpwquality, rsyslog and
+  its TLS driver package), with its own variable
   (`cis_<name>_installed`); `cis_services_keep` wins over the service package variables: a control
   listed there is skipped completely, so nothing is installed or removed for it.
 - The SSH guard of the firewalld controls is not a variable and no override bypasses it: the
@@ -170,7 +172,8 @@ roles:
   sshd change is checked with `sshd -t` before any reload.
 - Where two variables drive one setting, preflight refuses values that disagree, because the role would
   undo its own change on every run: `cis_password_hash` (the `pam_unix` hash, 5.3.3.4.3) and
-  `cis_encrypt_method` (`ENCRYPT_METHOD`, 5.4.1.4). Where one variable drives a setting that lives in
+  `cis_encrypt_method` (`ENCRYPT_METHOD`, 5.4.1.4). The client certificate and key of the TLS forwarding (`cis_rsyslog_tls_cert_file`,
+  `cis_rsyslog_tls_key_file`, 6.1.2.11) are set together or not at all. Where one variable drives a setting that lives in
   two places (password aging in `login.defs` and with `chage`, the umask in `login.defs`, the shell files
   and root's files, the faillock, pwquality and pwhistory options in their file and on the PAM lines),
   the role writes the variable to every place and removes a differing PAM argument from the templates
@@ -381,6 +384,52 @@ benchmark is a finding. Accounts without a password hash are left alone. With th
 
 Preflight refuses only what the tools would not take (a non-number, a malformed mode or umask); it
 never judges a value against the benchmark's bounds.
+
+### Logging (6.1)
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `cis_logger` | `rsyslog` | 6.1.1.3, 6.1.2.1 to 6.1.2.14: the logger the host uses, `rsyslog` or `journald`. With `rsyslog` the journald-to-rsyslog control 6.1.1.3 and the rsyslog controls apply. With `journald` they are skipped as not applicable (the run prints which, and records no finding) and rsyslog is left installed and running as it is. 6.1.1.1, 6.1.1.2, 6.1.1.4, 6.1.1.5 and 6.1.3.1 apply with either. |
+| `cis_journald_active` | `true` | 6.1.1.1: whether `systemd-journald` is active; the role unmasks and starts it (it is a static unit, so its enablement is never judged), or with `false` stops it. `false` is a finding. |
+| `cis_journal_remote_enabled`, `cis_journal_remote_active` | `false`, `false` | 6.1.1.2: whether the `systemd-journal-remote` socket and service are enabled and active. With both `false` the role stops and masks them when they exist (it never installs the package). `true` unmasks, enables and starts them and is a finding. |
+| `cis_journald_forward_to_syslog` | `true` | 6.1.1.3: the `ForwardToSyslog` value (`yes`/`no`). The role writes it to its own drop-in `/etc/systemd/journald.conf.d/60-cis-rhel9.conf`, comments out every other `ForwardToSyslog` line in `/etc/systemd/journald.conf` and its `.conf.d` folder, and a handler reloads journald at the end of the play. `false` is a finding. |
+| `cis_journald_dropin`, `cis_journald_dropin_owner`, `_group`, `_mode`, `_dir_mode` | `/etc/systemd/journald.conf.d/60-cis-rhel9.conf`, `root`, `root`, `"0644"`, `"0755"` | 6.1.1.3: the role's own journald drop-in (a `.conf` file directly in `/etc/systemd/journald.conf.d`), the owner, group and mode it gets and the mode of the folder when the role creates it. |
+| `cis_rsyslog_installed` | `true` | 6.1.2.1: whether `rsyslog` is installed: `true` installs it (install only), `false` removes it when no other installed package needs it, otherwise it stays. `false` is a finding. |
+| `cis_rsyslog_enabled`, `cis_rsyslog_active` | `true`, `true` | 6.1.2.2: whether rsyslog is enabled and active; the role unmasks, enables and starts it, or stops and disables it. `false` is a finding. |
+| `cis_rsyslog_file_create_mode` | `"0640"` | 6.1.2.3: the mode rsyslog gives the log files it creates. Every `fileCreateMode` or `$FileCreateMode` directive with another value (a stricter one too) is rewritten to it in `/etc/rsyslog.conf` and the `.conf` files of `/etc/rsyslog.d`; with no directive the role writes `/etc/rsyslog.d/20-cis-rhel9-file-create-mode.conf`. A directive in a file the role does not edit is a finding. Applies to files created after the restart; existing logs are 6.1.3.1's. |
+| `cis_rsyslog_createmode_dropin`, `cis_rsyslog_forward_dropin` | `/etc/rsyslog.d/20-cis-rhel9-file-create-mode.conf`, `/etc/rsyslog.d/60-cis-rhel9-forward-tls.conf` | 6.1.2.3, 6.1.2.11: the role's own rsyslog drop-ins (a `.conf` file directly in `/etc/rsyslog.d`, two different names); they get the owner, group and mode of `cis_rsyslog_config_*`. |
+| `cis_rsyslog_config_owner`, `cis_rsyslog_config_group`, `cis_rsyslog_config_mode`, `cis_rsyslog_config_dir_mode` | `root`, `root`, `"0640"`, `"0755"` | 6.1.2.4, 6.1.2.5: the owner, group and mode the role sets on `/etc/rsyslog.conf` and the `.conf` files of `/etc/rsyslog.d`, and the mode of the `/etc/rsyslog.d` folder, whenever they differ (a stricter mode is replaced). |
+| `cis_rsyslog_work_dir_owner`, `cis_rsyslog_work_dir_group`, `cis_rsyslog_work_dir_mode` | `root`, `root`, `"0700"` | 6.1.2.6: the same for the rsyslog work directory (the `workDirectory` or `$WorkDirectory` the configuration names, `/var/lib/rsyslog` otherwise). Only the directory is changed, not the files in it. |
+| `cis_rsyslog_log_server` | `false` | 6.1.2.7: whether the host is meant to be a log server. `false` comments out the `imtcp`, `imudp`, `imptcp` and `imrelp` modules and listeners (advanced and legacy syntax, every line of a multi-line statement) in `/etc/rsyslog.conf` and the `.conf` files of `/etc/rsyslog.d`; one in any other file (an include line names it, a link) is left alone and is a finding. `true` leaves every listener alone, and they are still reported as a finding. |
+| `cis_rsyslog_tls_driver_installed`, `cis_rsyslog_tls_driver` | `true`, `gtls` | 6.1.2.10 (Level 2): whether a TLS driver package is installed, and which driver (`gtls` is `rsyslog-gnutls`, `ossl` is `rsyslog-openssl`). `true` installs the chosen driver's package when missing and nothing else; `false` removes the driver packages nothing else needs and is a finding. The benchmark accepts either package; the driver also names the stream driver 6.1.2.11 writes. |
+| `cis_rsyslog_remote_host` | `""` | 6.1.2.11 (Level 2): the remote log host. Empty (default): the host forwards nothing, the control does not apply, there is no finding, and a drop-in the role wrote earlier is removed. A name or address: the role writes `/etc/rsyslog.d/60-cis-rhel9-forward-tls.conf` (TLS-only `omfwd` action over TCP, one global driver and CA setting) and a handler restarts rsyslog. Level 1 alone never forwards; 6.1.2.9 only lists what the host forwards. |
+| `cis_rsyslog_remote_port`, `cis_rsyslog_tls_driver_mode`, `cis_rsyslog_tls_auth_mode`, `cis_rsyslog_tls_permitted_peers` | `6514`, `1`, `x509/name`, `[]` | 6.1.2.11: the port, the stream driver mode (1 is TLS only), the peer authentication mode (`x509/name`, `x509/certvalid`, `x509/fingerprint` or `anon`) and the permitted peer names (empty: the remote host). A port other than 6514 or a mode other than 1 is written and reported as a finding. |
+| `cis_rsyslog_tls_ca_file`, `cis_rsyslog_tls_cert_file`, `cis_rsyslog_tls_key_file` | `/etc/pki/tls/certs/ca-bundle.crt`, `""`, `""` | 6.1.2.11 to 6.1.2.13: the CA file, and the client certificate and key for mutual TLS (both set or both empty; preflight refuses one without the other). The role writes the paths into its drop-in and never creates or changes the files. A CA outside the system trust paths needs an SELinux file context. |
+| `cis_rsyslog_forward_resume_retry_count`, `cis_rsyslog_forward_queue_size`, `cis_rsyslog_forward_queue_type`, `cis_rsyslog_forward_selector` | `100`, `1000`, `LinkedList`, `*.*` | 6.1.2.11: the retry count, the queue size and type of the forwarding action, and the selector of the messages it forwards (`*.*` is all). |
+| `cis_logfile_general_mode`, `cis_logfile_login_mode`, `cis_logfile_journal_mode`, `cis_logfile_package_mode`, `cis_logfile_cloud_mode`, `cis_logfile_service_mode` | `"0640"`, `"0664"`, `"0640"`, `"0644"`, `"0644"`, `"0640"` | 6.1.3.1: the most permissive mode of each class of log file under `/var/log` (general; login accounting `wtmp`, `btmp`, `lastlog`; journal files; package manager logs; cloud logs; and files owned by a service account with no login shell). |
+| `cis_logfile_general_group`, `cis_logfile_login_group`, `cis_logfile_journal_group`, `cis_logfile_package_group`, `cis_logfile_cloud_group` | `root`, `utmp`, `systemd-journal`, `root`, `root` | 6.1.3.1: the group the role gives a file of that class whose group the benchmark does not allow. |
+| `cis_logfile_login_patterns`, `cis_logfile_journal_patterns`, `cis_logfile_package_patterns`, `cis_logfile_cloud_patterns`, `cis_logfile_skip_dirs` | `["wtmp*", "btmp*", "lastlog*"]`, `["*.journal", "*.journal~"]`, `["apt/*", "dnf.*", "dnf5.log", "hawkey.log*", "zypp/*", "zypper.log*", "yum.log*"]`, `["cloud-init.log*", "localmessages*", "waagent.log*"]`, `[audit]` | 6.1.3.1: the file name patterns (shell wildcards; the package patterns match the path below `/var/log`) that put a file in the login, journal, package or cloud class, and the directories directly under `/var/log` that are not read. A file in none of them and owned by an account with no login shell is a service file; the rest are general. |
+
+Behavior of section 6.1 that the tables do not say:
+
+- **Restarts.** A change to the rsyslog configuration is written and checked with `rsyslogd -N1`;
+  when the check fails every file is put back as it was, a message says so and rsyslog is not
+  restarted. A kept change restarts rsyslog (only when it is running) through a handler at the end
+  of the play; journald is reloaded the same way. Nothing later in the run reads the running
+  daemons, so no restart is needed earlier, and neither restart touches sshd or the connection.
+- **Log files (6.1.3.1).** The role walks `/var/log` without following links, skips
+  `/var/log/audit` (section 6.2) and puts each regular file in a class by name and owner. The fix
+  removes only the permission bits a file has beyond its class mode and changes the group only where
+  the benchmark names it; it never loosens a file (btmp at 0660 and secure at 0600 stay), never
+  changes an owner and never changes a service account's file beyond its mode bits, so a service
+  that writes its own log keeps writing it. A file the fix cannot make compliant (an owner outside
+  the list) is printed and is a finding. On a clean RHEL 9 guest the files of general class
+  that are world-readable (for example `rhsm.log`, `tuned.log`, `boot.log`) go from 0644 to 0640;
+  the dnf logs (0644 allowed for the package class) and the login accounting files stay as they are.
+- **Manual controls.** 6.1.1.4, 6.1.1.5, 6.1.2.8, 6.1.2.9, 6.1.2.12, 6.1.2.13 and 6.1.2.14 only read
+  and list what they find; see [docs/review-controls.md](docs/review-controls.md).
+- **Forwarding actions the role did not write** (a plain `omfwd` action, a legacy `@@host` line)
+  are never edited or removed: they keep 6.1.2.11 a finding while a remote host is set.
 
 ### Audit vs remediate
 
@@ -782,7 +831,7 @@ Every push and pull request runs [ansible-lint](https://ansible.readthedocs.io/p
 (`production` profile, configured in `.ansible-lint`) and an
 `ansible-playbook --syntax-check` of `tests/syntax.yml`, plus the consistency checks
 `tests/check_controls.py` and `tests/check_benchmark_version.py` and the scanner tests
-`tests/check_sudoers_scan.py`, `tests/check_pam_scan.py` and `tests/check_accounts_scan.py`, on Python 3.9 with Ansible 8.7
+`tests/check_sudoers_scan.py`, `tests/check_pam_scan.py`, `tests/check_accounts_scan.py`, `tests/check_rsyslog_tool.py` and `tests/check_logfile_scan.py`, on Python 3.9 with Ansible 8.7
 (ansible-core 2.15), the supported control node. To run the same locally:
 
 ```sh
@@ -797,6 +846,8 @@ python3 tests/check_benchmark_version.py
 python3 tests/check_sudoers_scan.py
 python3 tests/check_pam_scan.py
 python3 tests/check_accounts_scan.py
+python3 tests/check_rsyslog_tool.py
+python3 tests/check_logfile_scan.py
 ```
 
 `tests/requirements.txt` pins ansible-lint 6.22.2, the newest release that installs with

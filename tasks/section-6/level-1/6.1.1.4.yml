@@ -1,0 +1,35 @@
+---
+# 6.1.1.4 (manual) - lists the journal size and rotation settings in effect (the last value of each
+# of SystemMaxUse, SystemKeepFree, SystemMaxFileSize, RuntimeMaxUse, RuntimeKeepFree,
+# RuntimeMaxFileSize and MaxFileSec in the merged journald configuration) for review against the
+# site's retention policy. It only reads, in both modes, and records no finding: summary.yml lists
+# manual controls. What the limits should be is a site decision, so the role never sets them.
+
+- name: "6.1.1.4 - Read the journald rotation settings"
+  ansible.builtin.command:
+    argv:
+      - /bin/bash
+      - -c
+      - |
+        systemd-analyze cat-config systemd/journald.conf 2>/dev/null \
+          | grep -Pi -- '^\h*(SystemMaxUse|SystemKeepFree|SystemMaxFileSize|RuntimeMaxUse|RuntimeKeepFree|RuntimeMaxFileSize|MaxFileSec)\h*=' || true
+  register: cis_check_6_1_1_4
+  changed_when: false
+  check_mode: false
+  failed_when: false
+  tags: &cis_tags_6_1_1_4
+    - "6.1.1.4"
+    - section-6
+    - level-1
+    - server
+    - workstation
+
+- name: "6.1.1.4 - Report the journald rotation settings for review"
+  ansible.builtin.debug:
+    msg: >-
+      {{ ['journald rotation settings in the merged configuration (a later line wins):']
+         + (cis_check_6_1_1_4.stdout_lines | default([])
+            if (cis_check_6_1_1_4.stdout_lines | default([]) | length > 0)
+            else ['none set: journald uses its built-in limits']) }}
+  tags: *cis_tags_6_1_1_4
+...

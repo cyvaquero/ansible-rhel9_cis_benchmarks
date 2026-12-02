@@ -1,0 +1,21 @@
+---
+# 6.1.2.9 (manual) - lists the forwarding actions in the assembled rsyslog configuration (target,
+# port, protocol, and whether the stream driver, its mode and an authentication mode make it TLS)
+# for review. Only for cis_logger: rsyslog, and only when rsyslog is installed. It only reads, in
+# both modes, and records no finding: summary.yml lists manual controls. Whether the host should
+# forward, and where, is a site decision. The role never forwards in clear text: with
+# cis_rsyslog_remote_host set, the Level 2 control 6.1.2.11 writes the TLS forwarding action.
+
+- name: "6.1.2.9 - Report the rsyslog forwarding actions for review"
+  ansible.builtin.debug:
+    msg: >-
+      {{ ['rsyslog forwarding actions (none means logs stay on this host); tls is true when the action is TLS-protected:']
+         + (cis_rsyslog_scan.forwards | map('to_json') | list) }}
+  when: cis_rsyslog_present | bool
+  tags:
+    - "6.1.2.9"
+    - section-6
+    - level-1
+    - server
+    - workstation
+...

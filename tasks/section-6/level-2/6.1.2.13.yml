@@ -1,0 +1,24 @@
+---
+# 6.1.2.13 (manual, Level 2) - lists the client certificate and private key files rsyslog is
+# configured with, whether each exists and the mode of each key. Only for cis_logger: rsyslog, and
+# only when rsyslog is installed. It only reads, in both modes, and records no finding:
+# summary.yml lists manual controls. Whether to use mutual TLS, and issuing and protecting the
+# certificate and key, are site decisions; the role writes cis_rsyslog_tls_cert_file and
+# cis_rsyslog_tls_key_file into its own forwarding drop-in (6.1.2.11) when they are set and never
+# creates or changes the files.
+
+- name: "6.1.2.13 - Report the rsyslog client certificate and key for review"
+  ansible.builtin.debug:
+    msg: >-
+      {{ ['rsyslog TLS client certificates (none means one-way TLS):']
+         + (cis_rsyslog_scan.cert | map('to_json') | list)
+         + ['rsyslog TLS client private keys:']
+         + (cis_rsyslog_scan.key | map('to_json') | list) }}
+  when: cis_rsyslog_present | bool
+  tags:
+    - "6.1.2.13"
+    - section-6
+    - level-2
+    - server
+    - workstation
+...
