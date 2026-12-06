@@ -4,7 +4,7 @@ Ansible role that applies the
 [CIS Red Hat Enterprise Linux 9 Benchmark](https://www.cisecurity.org/benchmark/red_hat_linux)
 (v3.0.0) to RHEL 9 hosts.
 
-**Status: pre-alpha (3.0.0_0.0.42).** The role skeleton, preflight check, profile
+**Status: pre-alpha (3.0.0_0.0.43).** The role skeleton, preflight check, profile
 selection, audit mode and lint CI exist, and these controls are implemented:
 
 - kernel modules, 1.1.1.1 to 1.1.1.11;
@@ -297,7 +297,7 @@ refuses the two at different values. 3.1.1 (manual) only reports.
 | `cis_firewalld_enabled`, `cis_firewalld_active` | `true`, `true` | 4.1.3: whether `firewalld.service` is enabled and whether it is running. The role unmasks (when either is true), enables or disables, and starts or stops it to match. Starting it needs the SSH guard to allow it; stopping and disabling do not. `false` is reported as a finding. Ignored while `cis_firewalld_installed` is `false`. |
 | `cis_firewalld_zone_target` | `default` | 4.1.4: the permanent target of every active zone bound to an interface other than `lo` or `virbr*`: `default`, `ACCEPT`, `REJECT` or `DROP`. The role sets it on any zone whose target is another one, a stricter target included (a `DROP` zone becomes `default`), then reloads `firewalld`. Replacing an `ACCEPT` target needs the SSH guard to allow it. `ACCEPT` is reported as a finding. |
 | `cis_nftables_service_enabled`, `cis_nftables_service_active` | `false`, `false` | 4.1.9: whether `nftables.service` is enabled and whether it is running. With both `false` the role stops, disables and masks it when it is enabled or active (one already masked, disabled and stopped is left as it is); otherwise it unmasks, enables or disables, and starts or stops it to match. Starting it needs the SSH guard to allow it, because the ruleset it loads is the site's own. A unit that does not exist is left alone. `true` is reported as a finding. The `nftables` package is never installed or removed. |
-| `cis_iptables_services_installed`, `cis_ufw_installed` | `false`, `false` | 4.1.9: whether `iptables-services` (any package that provides it, such as `iptables-nft-services`) and `ufw` should be installed. `false` removes the package when nothing else needs it; a needed one stays and is reported. `true` installs it when missing (install only, one package at a time; a package the repositories do not have is left) and is reported as a finding. |
+| `cis_iptables_services_installed`, `cis_ufw_installed` | `false`, `false` | 4.1.9: whether `iptables-services` (any package that provides it, such as `iptables-nft-services`) and `ufw` should be installed. `false` removes the package when nothing else needs it; a needed one stays and is reported. `true` installs it when missing (install only, one package at a time; a package the repositories do not have is left, named in a message and in the run summary) and is reported as a finding while installed. |
 | `cis_firewalld_log_denied` | `unicast` | 4.1.10 (Level 2): the `LogDenied` value held: `off`, `all`, `unicast`, `broadcast` or `multicast` (quote `"off"`: YAML reads a bare `off` as false). The role sets it whenever the value is another one, one that logs more included (`all` becomes `unicast`). `off` is reported as a finding. |
 | `cis_firewalld_icmp_timestamp_request_blocked`, `cis_firewalld_icmp_timestamp_reply_blocked` | `true`, `true` | 4.1.11 (Level 2): whether the ICMP `timestamp-request` and `timestamp-reply` types are blocked in each active zone whose target is `default`. `false` removes the block (or, with icmp-block-inversion on, allows the type) and is reported as a finding. |
 
@@ -543,7 +543,10 @@ Behavior of section 6.1 that the tables do not say:
   removed. Audit mode only reports. `cis_services_keep` lists the controls to skip for a
   service the site needs. A package whose `cis_<name>_installed` variable is `true` is
   installed when missing, never removed, and its units are left alone; the control reports
-  a finding while it is installed.
+  a finding while it is installed. A package dnf cannot install (for example one no enabled
+  repository carries) is named in a message and in the end-of-run summary, under "Packages the
+  site wants installed that could not be installed"; it stays absent, which meets the benchmark,
+  so it is not a finding and `cis_fail_on_findings` ignores it.
 - Mail transfer agents (2.1.19): a host with no MTA, or whose MTA listens only on loopback
   for the mail ports (25, 465, 587), passes. The check reads the listening sockets (`ss`)
   and, for postfix, `inet_interfaces`. A postfix whose `inet_interfaces` is not exactly
@@ -567,7 +570,7 @@ Behavior of section 6.1 that the tables do not say:
 - Client controls (2.2.1 to 2.2.4: ftp, openldap-clients, telnet, tftp): the package is removed
   when no other installed package needs it (an `rpm -e --test` decides); one that is needed
   stays installed, dependents are never removed, and that is a finding. A client whose
-  `cis_<name>_client_installed` is `true` is installed when missing and reported as a finding.
+  `cis_<name>_client_installed` is `true` is installed when missing and reported as a finding (one dnf cannot install is named in the run summary, as above).
 - Network devices and kernel modules (3.1, 3.2): 3.1.1 (manual) prints whether IPv6 is
   disabled, from the `ipv6` module parameter and the `all` and `default` `disable_ipv6`
   sysctls, and changes nothing. 3.1.2 (Level 1 Server) finds each wireless interface
@@ -834,7 +837,7 @@ Every push and pull request runs [ansible-lint](https://ansible.readthedocs.io/p
 (`production` profile, configured in `.ansible-lint`) and an
 `ansible-playbook --syntax-check` of `tests/syntax.yml`, plus the consistency checks
 `tests/check_controls.py` and `tests/check_benchmark_version.py` and the scanner tests
-`tests/check_sudoers_scan.py`, `tests/check_pam_scan.py`, `tests/check_accounts_scan.py`, `tests/check_rsyslog_tool.py`, `tests/check_logfile_scan.py`, `tests/check_sshd_includes.py` and `tests/check_sshd_match.py`, and the logger selection playbook `tests/logger-selection.yml`, on Python 3.9 with Ansible 8.7
+`tests/check_sudoers_scan.py`, `tests/check_pam_scan.py`, `tests/check_accounts_scan.py`, `tests/check_rsyslog_tool.py`, `tests/check_logfile_scan.py`, `tests/check_sshd_includes.py` and `tests/check_sshd_match.py`, and the playbooks `tests/logger-selection.yml` and `tests/install-unmet.yml`, on Python 3.9 with Ansible 8.7
 (ansible-core 2.15), the supported control node. To run the same locally:
 
 ```sh
@@ -854,6 +857,7 @@ python3 tests/check_logfile_scan.py
 python3 tests/check_sshd_includes.py
 python3 tests/check_sshd_match.py
 ansible-playbook -i localhost, -c local -e target=localhost tests/logger-selection.yml
+ansible-playbook -i localhost, -c local -e target=localhost tests/install-unmet.yml
 ```
 
 `tests/requirements.txt` pins ansible-lint 6.22.2, the newest release that installs with

@@ -8,6 +8,17 @@ implements, then the role's own version.
 
 ## [Unreleased]
 
+## [3.0.0_0.0.43]
+
+### Fixed
+
+- A package a site sets to installed (`cis_<name>_installed` or `cis_<name>_client_installed` set to
+  `true`) that dnf cannot install, for example because no enabled repository carries it (`ufw` on
+  RHEL 9), is no longer left absent in silence (#63). 2.1.x, 2.2.x, 3.1.3 and 4.1.9 print a message
+  naming the package, and the end-of-run summary lists it under "Packages the site wants installed
+  that could not be installed". It is not a finding (an absent package meets the benchmark) and
+  `cis_fail_on_findings` ignores it.
+
 ## [3.0.0_0.0.42]
 
 ### Fixed

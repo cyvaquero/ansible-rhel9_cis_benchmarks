@@ -1,0 +1,76 @@
+---
+# Checks that a package the site wants installed but that is missing afterwards is reported and
+# listed in the run summary (not as a finding), and that audit mode and an empty list change
+# nothing. It includes tasks/lib/install_unmet.yml and tasks/summary.yml directly (no role run,
+# no host changes); the packages named here exist in no repository.
+#
+#   ansible-playbook -i localhost, -c local -e target=localhost tests/install-unmet.yml
+
+# Hosts
+- name: Exercise the unmet install report
+  hosts: "{{ target | default('localhost') }}"
+  become: false
+  gather_facts: false
+
+# Vars
+  vars: {}
+
+# Tasks
+  tasks:
+    - name: "Load the role defaults and the control maps"
+      ansible.builtin.include_vars: "{{ item }}"
+      loop:
+        - "{{ playbook_dir }}/../defaults/main.yml"
+        - "{{ playbook_dir }}/../vars/main.yml"
+        - "{{ playbook_dir }}/../vars/controls.yml"
+
+    - name: "Stand in for preflight's selection"
+      ansible.builtin.set_fact:
+        cis_selected_controls: ["2.1.1"]
+
+    - name: "An empty list records nothing"
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/../tasks/lib/install_unmet.yml"
+      vars:
+        cis_um_id: "2.1.1"
+        cis_um_packages: []
+
+    - name: "Audit mode records nothing"
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/../tasks/lib/install_unmet.yml"
+      vars:
+        cis_um_id: "2.1.1"
+        cis_um_packages: ["cis-test-no-such-package-a"]
+        cis_audit_only: true
+
+    - name: "Nothing is recorded yet"
+      ansible.builtin.assert:
+        that: cis_unmet_wants is not defined
+
+    - name: "Two missing packages are recorded"
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/../tasks/lib/install_unmet.yml"
+      vars:
+        cis_um_id: "2.1.1"
+        cis_um_packages: ["cis-test-no-such-package-a", "cis-test-no-such-package-b"]
+
+    - name: "A second include adds another control without a duplicate"
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/../tasks/lib/install_unmet.yml"
+      vars:
+        cis_um_id: "4.1.9"
+        cis_um_packages: ["cis-test-no-such-package-a"]
+
+    - name: "Run the summary"
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/../tasks/summary.yml"
+
+    - name: "The packages are recorded, listed in the summary and are no finding"
+      ansible.builtin.assert:
+        that:
+          - >-
+            cis_unmet_wants == ['2.1.1: cis-test-no-such-package-a', '2.1.1: cis-test-no-such-package-b',
+            '4.1.9: cis-test-no-such-package-a']
+          - cis_findings | default([]) | length == 0
+
+# Handlers
+  handlers: []
+
+# Roles
+  roles: []
+...

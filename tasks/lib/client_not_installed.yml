@@ -102,6 +102,16 @@
     - not (cis_audit_only | bool)
     - cis_client_check.stdout_lines | select('match', '^install:') | list | length > 0
 
+- name: "{{ cis_client_id ~ ' - Report the ' ~ cis_client_name ~ ' client the site wants that could not be installed' }}"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/lib/install_unmet.yml"
+  vars:
+    cis_um_id: "{{ cis_client_id }}"
+    cis_um_packages: "{{ cis_client_check.stdout_lines | select('match', '^install:') | map('regex_replace', '^install:', '') | list }}"
+  when:
+    - not (cis_audit_only | bool)
+    - not ansible_check_mode
+    - cis_client_check.stdout_lines | select('match', '^install:') | list | length > 0
+
 - name: "{{ cis_client_id ~ ' - Check again after the fix' }}"
   ansible.builtin.command:
     argv: *cis_client_argv

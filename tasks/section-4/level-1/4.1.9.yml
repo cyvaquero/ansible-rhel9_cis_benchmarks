@@ -20,7 +20,8 @@
 # the package with dnf unless another installed package needs it (the rpm erase test of
 # tasks/lib/service_not_in_use.yml; a package something needs is kept and the control stays a
 # finding), true installs it when missing (install only, one package at a time; a package dnf
-# cannot find is left). firewalld is reloaded afterwards when it was running and something
+# cannot find is left, named in a message and in the run summary by
+# tasks/lib/install_unmet.yml). firewalld is reloaded afterwards when it was running and something
 # changed, because stopping nftables.service flushes the rules. A control that is not compliant
 # with the benchmark after the fix (a site value of true) is a finding on every run; under
 # --check nothing changes and nothing is recorded in remediate mode.
@@ -178,6 +179,16 @@
       failed_when: false
       when:
         - not (cis_audit_only | bool)
+        - cis_check_4_1_9.stdout_lines | select('match', '^install:') | list | length > 0
+
+    - name: "4.1.9 - Report the packages the site wants that could not be installed"
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/lib/install_unmet.yml"
+      vars:
+        cis_um_id: "4.1.9"
+        cis_um_packages: "{{ cis_check_4_1_9.stdout_lines | select('match', '^install:') | map('regex_replace', '^install:', '') | list }}"
+      when:
+        - not (cis_audit_only | bool)
+        - not ansible_check_mode
         - cis_check_4_1_9.stdout_lines | select('match', '^install:') | list | length > 0
 
     - name: "4.1.9 - Remove the conflicting packages nothing else needs"

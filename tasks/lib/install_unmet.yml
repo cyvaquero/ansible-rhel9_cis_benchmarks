@@ -1,0 +1,59 @@
+---
+# Reports the packages a site asked for (a cis_<name>_installed variable set to true) that are
+# still missing after the install task, for example because dnf cannot find them in the enabled
+# repositories. The benchmark wants those packages absent, so this is not a finding and no
+# control fails; the site is told instead, in the run output and in the end-of-run summary
+# (cis_unmet_wants, listed by summary.yml). Included after an install task with:
+#   cis_um_id        the CIS ID, for the task names and the record
+#   cis_um_packages  the packages the install task was asked for, a list; a name may be a
+#                    virtual one (rpm --whatprovides finds the real package)
+# Nothing happens in audit mode (nothing is installed) or under --check (dnf installs nothing,
+# so every package would look missing). The check is read-only and reads the rpm database, so
+# it also sees a package a failed dnf run half installed or that another run installed.
+
+- name: "{{ cis_um_id ~ ' - Find the wanted packages that are still missing' }}"
+  ansible.builtin.command:
+    argv:
+      - /bin/sh
+      - -c
+      - |
+        for p in $1; do
+          rpm -q --whatprovides "$p" >/dev/null 2>&1 || echo "missing:$p"
+        done
+      - sh
+      - "{{ cis_um_packages | join(' ') }}"
+  register: cis_um_check
+  changed_when: false
+  check_mode: false
+  failed_when: false
+  when:
+    - cis_um_packages | length > 0
+    - not (cis_audit_only | bool)
+    - not ansible_check_mode
+  tags:
+    - always
+
+- name: "{{ cis_um_id ~ ' - Report the wanted packages that could not be installed' }}"
+  ansible.builtin.debug:
+    msg: >-
+      The site wants {{ cis_um_check.stdout_lines | map('regex_replace', '^missing:', '') | join(', ') }}
+      installed, but dnf could not install it (for example, no enabled repository provides it).
+      It is still absent, which meets the benchmark, so this is not a finding; enable a repository
+      that has it, or set the variable back to false.
+  when:
+    - cis_um_check is not skipped
+    - cis_um_check.stdout_lines | length > 0
+  tags:
+    - always
+
+- name: "{{ cis_um_id ~ ' - Record the wanted packages that could not be installed' }}"
+  ansible.builtin.set_fact:
+    cis_unmet_wants: >-
+      {{ cis_unmet_wants | default([])
+         | union(cis_um_check.stdout_lines | map('regex_replace', '^missing:(.*)$', cis_um_id ~ ': \1') | list) }}
+  when:
+    - cis_um_check is not skipped
+    - cis_um_check.stdout_lines | length > 0
+  tags:
+    - always
+...
