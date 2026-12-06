@@ -20,7 +20,11 @@
 #
 # Compliance is judged on the effective configuration, `sshd -T` (read only), never on one
 # file, and also on `sshd -T -C` for the role's own connection (cis_sshd_ctx, set in
-# tasks/section-5/level-1.yml) so a Match block for that account is seen. A host without
+# tasks/section-5/level-1.yml) so a Match block for that account is seen. A Match block for
+# any other user, group or address is read from the configuration files (files/sshd_match.py)
+# and judged against the same benchmark value; one that refuses it is a finding with its file
+# and line, never edited (the fix writes only the role's own drop-in, and a Match block does
+# not change what the global line does). The want of a spec does not apply to Match blocks. A host without
 # sshd passes. A setting that is already compliant, wherever it comes from, is never
 # touched unless a want is given and the value differs from it. The fix writes the one directive into the role's own drop-in cis_sshd_dropin
 # (name sorts before 50-redhat.conf), validated with `sshd -t -f` before it is written, and
@@ -41,6 +45,8 @@
         export LC_ALL=C
         ctx=$1
         specs=$2
+        py=$3
+        matchscript=$4
         sshd=/usr/sbin/sshd
         if [ ! -x "$sshd" ]; then
           echo "state=nosshd"
@@ -79,18 +85,34 @@
             *) return 1 ;;
           esac
         }
+        # The keywords the controls cover that a Match block sets (files/sshd_match.py), one
+        # name|value|file:line per line. sshd -T does not show them, and a Match block for
+        # another user, group or address is not seen by sshd -T -C either.
+        names=$(printf '%s\n' "$specs" | awk -F'|' 'NF { printf "%s ", $1 }')
+        mlines=$("$py" -c "$matchscript" $names 2>/dev/null) || { echo "state=unreadable"; exit 1; }
         # bad=<name>: the benchmark check fails; fix=<name>: the fix has to write it (the value
         # differs from what the site wants; without a want, the check fails).
         res=$(printf '%s\n' "$specs" | while IFS='|' read -r name kind arg want; do
           [ -n "$name" ] || continue
           b=0
           d=0
+          mb=0
           for src in "$base" "$conn"; do
             [ -n "$src" ] || continue
             if ! ok "$src" "$name" "$kind" "$arg"; then b=1; fi
             if [ -n "$want" ] && ! same "$(val "$src" "$name")" "$want"; then d=1; fi
           done
-          [ "$b" -eq 1 ] && echo "bad=$name"
+          # A Match block that sets the keyword to a value the benchmark refuses is a finding;
+          # the role never edits it (nothing to write: no fix= line comes of it).
+          mres=$(printf '%s\n' "$mlines" | while IFS='|' read -r mn mv mw; do
+            [ "$mn" = "$name" ] || continue
+            ok "$mn $mv" "$name" "$kind" "$arg" || echo "match=$mn $mv ($mw)"
+          done)
+          if [ -n "$mres" ]; then
+            printf '%s\n' "$mres"
+            mb=1
+          fi
+          [ "$b" -eq 1 ] || [ "$mb" -eq 1 ] && echo "bad=$name"
           if [ -n "$want" ]; then f=$d; else f=$b; fi
           [ "$f" -eq 1 ] && echo "fix=$name"
         done)
@@ -107,6 +129,8 @@
       - sh
       - "{{ cis_sshd_ctx | default('') }}"
       - "{{ cis_sd_options | map(attribute='spec') | join('\n') }}"
+      - "{{ cis_sshd_match_python }}"
+      - "{{ lookup('ansible.builtin.file', role_path ~ '/files/sshd_match.py') }}"
   register: cis_sd_check
   changed_when: false
   check_mode: false
@@ -124,6 +148,14 @@
     - not (cis_audit_only | bool)
     - cis_sd_bad | length > 0
     - not (cis_sd_fix_ok | default(true) | bool)
+
+- name: "{{ cis_sd_id ~ ' - Report a Match block that sets a value the benchmark refuses' }}"
+  ansible.builtin.debug:
+    msg: >-
+      A Match block sets {{ item | regex_replace('^match=', '') }}. sshd uses it for the
+      connections the block matches. The role edits only its own drop-in, so change that block
+      by hand; the control is a finding.
+  loop: "{{ cis_sd_check.stdout_lines | select('match', '^match=') | list }}"
 
 - name: "{{ cis_sd_id ~ ' - Write the managed header of the sshd drop-in' }}"
   ansible.builtin.lineinfile:
