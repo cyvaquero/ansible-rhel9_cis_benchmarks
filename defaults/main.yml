@@ -519,8 +519,9 @@ cis_firewalld_icmp_timestamp_reply_blocked: true
 # guards (5.3), the sudo and su guards (5.2) and the accounts the role never locks (5.4).
 
 # 5.1.1 to 5.1.4, and the role's own sshd drop-in: the owner, group and mode of sshd_config and
-# of the .conf files of sshd_config.d (including the role's own drop-in), and the mode of the
-# sshd_config.d directory. Modes are strings in quotes.
+# of the .conf files of sshd_config.d (including the role's own drop-in) and of the files that
+# Include lines pull in, and the mode of the sshd_config.d directory and of the folders that
+# Include patterns with a wildcard name. Modes are strings in quotes.
 cis_sshd_config_owner: root
 cis_sshd_config_group: root
 cis_sshd_config_mode: "0600"
@@ -722,11 +723,13 @@ cis_account_exceptions: []
 
 # 6.1.1.3, 6.1.2.1 to 6.1.2.14: which logger the host uses to keep its logs. rsyslog (default)
 # applies the rsyslog controls and the journald-to-rsyslog control 6.1.1.3. journald marks those
-# controls not applicable (the run output says so, no finding) and leaves rsyslog installed and
+# controls not applicable (the run output says so, no finding, and they leave the selection and the
+# review list of the summary) and leaves rsyslog installed and
 # running as it is. 6.1.1.1, 6.1.1.2, 6.1.1.4, 6.1.1.5 and 6.1.3.1 apply with either.
 cis_logger: rsyslog
 
-# 6.1.1.1: whether systemd-journald is active. true unmasks and starts it. false stops it (the
+# 6.1.1.1: whether systemd-journald is active. true unmasks it and the journald sockets it needs, and starts it
+# (a unit that still cannot be started is a finding, not a failed run). false stops it (the
 # unit is socket activated, so the next log message starts it again) and is reported as a finding.
 cis_journald_active: true
 

@@ -230,8 +230,8 @@ yet. `implemented`: the control has its task file at
 
 | CIS ID | Title | Profile | Type | Disposition | Status | Notes |
 |---|---|---|---|---|---|---|
-| 5.1.1 | Ensure access to /etc/ssh/sshd_config is configured | L1 Server, L1 Workstation | Automated | implement | implemented | Sets cis_sshd_config_owner, cis_sshd_config_group and cis_sshd_config_mode exactly |
-| 5.1.2 | Ensure access to /etc/ssh/sshd_config.d/ directory is configured | L1 Server, L1 Workstation | Automated | implement | implemented | Sets cis_sshd_config_dir_mode and the owner and group exactly |
+| 5.1.1 | Ensure access to /etc/ssh/sshd_config is configured | L1 Server, L1 Workstation | Automated | implement | implemented | Sets cis_sshd_config_owner, cis_sshd_config_group and cis_sshd_config_mode exactly, on the Include files too |
+| 5.1.2 | Ensure access to /etc/ssh/sshd_config.d/ directory is configured | L1 Server, L1 Workstation | Automated | implement | implemented | Sets cis_sshd_config_dir_mode and the owner and group exactly, on the folders of Include patterns too |
 | 5.1.3 | Ensure access to SSH private host key files is configured | L1 Server, L1 Workstation | Automated | implement | implemented | Sets cis_sshd_private_key_owner, cis_sshd_private_key_group and cis_sshd_private_key_mode exactly; root:ssh_keys 0640 becomes root:root 0600 by default |
 | 5.1.4 | Ensure access to SSH public host key files is configured | L1 Server, L1 Workstation | Automated | implement | implemented | Sets cis_sshd_public_key_owner, cis_sshd_public_key_group and cis_sshd_public_key_mode exactly |
 | 5.1.5 | Ensure sshd Ciphers are configured | L1 Server, L1 Workstation | Automated | implement | implemented | Fixed through the crypto policy with the module of 1.6.4 (cis_crypto_policy_module_sshcbc), not a Ciphers line |
@@ -313,7 +313,7 @@ yet. `implemented`: the control has its task file at
 
 | CIS ID | Title | Profile | Type | Disposition | Status | Notes |
 |---|---|---|---|---|---|---|
-| 6.1.1.1 | Ensure journald service is active | L1 Server, L1 Workstation | Automated | implement | implemented | Static unit: only its state is judged |
+| 6.1.1.1 | Ensure journald service is active | L1 Server, L1 Workstation | Automated | implement | implemented | Static unit: only its state is judged; masked journald sockets are unmasked first, and a unit that cannot be started is a finding |
 | 6.1.1.2 | Ensure systemd-journal-remote is not in use | L1 Server, L1 Workstation | Automated | implement | implemented | The role never installs the package; it stops and masks the units when they exist |
 | 6.1.1.3 | Ensure journald is configured to send logs to rsyslog | L1 Server, L1 Workstation | Automated | implement | implemented | Only when rsyslog is the chosen logger (`cis_logger`) |
 | 6.1.1.4 | Ensure journald log file rotation is configured | L1 Server, L1 Workstation | Manual | manual | implemented | Report only; applies with either logger |

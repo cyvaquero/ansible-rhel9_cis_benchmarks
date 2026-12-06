@@ -19,6 +19,46 @@ implements, then the role's own version.
   that could not be installed". It is not a finding (an absent package meets the benchmark) and
   `cis_fail_on_findings` ignores it.
 
+## [3.0.0_0.0.42]
+
+### Fixed
+
+- With `cis_logger: journald` the run summary no longer lists 6.1.2.8, 6.1.2.9 and 6.1.2.14 (the
+  rsyslog manual controls) under "Audit-only and manual controls to review", and
+  `cis_fail_on_findings` no longer counts them (#70). Preflight now takes 6.1.1.3 and 6.1.2.1 to
+  6.1.2.14 out of the selected controls when the logger is journald. With rsyslog nothing changes.
+
+## [3.0.0_0.0.41]
+
+### Fixed
+
+- 6.1.1.1 no longer ends the run when a journald socket is masked (#69). With the site wanting
+  journald active, the role now unmasks `systemd-journald.socket`, `systemd-journald-dev-log.socket`
+  and `systemd-journald-audit.socket` (those the host has) before starting the service, so the
+  controls after it still run. A journald unit that cannot be started is reported with the reason
+  and the control is a finding, instead of a failed run.
+
+## [3.0.0_0.0.40]
+
+### Fixed
+
+- The sshd setting controls (5.1.9 to 5.1.23) now read the `Match` blocks of `sshd_config` and of the
+  files it includes, not only the settings for the account the role is connected as (#54). A `Match`
+  block for another user, group or address that sets a keyword the controls cover to a value the
+  benchmark refuses (for example `PermitRootLogin yes` for an internal network) is a finding, with
+  its file and line in the run output. The role still edits no `Match` block.
+
+## [3.0.0_0.0.39]
+
+### Fixed
+
+- 5.1.1 and 5.1.2 now follow the `Include` lines of `sshd_config` and of the files it includes, so a
+  world-writable file or a loose folder named by an `Include` of another location is no longer
+  passed over (#52). Every included file is judged and fixed like the `sshd_config.d` drop-ins, and
+  a folder named by an `Include` pattern with a wildcard in its last part is judged and fixed like
+  `sshd_config.d`; a missing pattern is ignored, as sshd does. If the host's Python cannot list the
+  includes, the control reports a finding instead of passing.
+
 ## [3.0.0_0.0.38]
 
 ### Added

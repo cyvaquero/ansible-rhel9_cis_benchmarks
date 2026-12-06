@@ -12,14 +12,21 @@
 #                         no): the role variables, which the fix makes true exactly
 #   cis_ls_mask_off       optional, default no: yes masks a unit the site wants neither enabled
 #                         nor active (a masked unit cannot be started by a dependency either)
+#   cis_ls_sockets        optional, default []: socket units the units need to start (journald's
+#                         sockets). When the site wants the units active, one of them that is
+#                         masked is unmasked first; a socket the host does not have is ignored
+#   cis_ls_fail_soft      optional, default no: yes lets the fix task fail without ending the
+#                         run: a message names what failed and the control is a finding
 # and puts the tags, which every task here inherits, on the import.
 #
 # The check judges the benchmark (state=ok or state=bad) and the site's wishes (site=ok or
 # site=bad), per unit: it prints fix:<unit> for a unit that differs from the site's wishes
 # and bad:<unit> for one that fails the benchmark. A unit the host does not have is compliant
 # and left alone. A unit counts as enabled when systemd's UnitFileState is enabled or
-# enabled-runtime and as active when ActiveState is active. The fix unmasks (when the site wants
-# the unit enabled or active), enables or disables (not for a static unit), starts or stops it,
+# enabled-runtime and as active when ActiveState is active. The check also prints unmask:<socket>
+# for each of cis_ls_sockets that is masked while the site wants the units active (systemd
+# refuses to start a unit whose socket is masked). The fix unmasks those sockets, unmasks (when
+# the site wants the unit enabled or active), enables or disables (not for a static unit), starts or stops it,
 # and masks it when cis_ls_mask_off says so. A control still failing the benchmark after the fix
 # is a finding (a weaker site value is found on every run); under --check nothing changes and
 # nothing is recorded in remediate mode. Task names are one template expression because the
@@ -31,8 +38,9 @@
       - /bin/sh
       - -c
       - |
-        # $1 units, $2 package, $3-$4 benchmark enabled/active, $5-$6 site enabled/active, $7 mask-off.
-        units=$1 pkg=$2 xen=$3 xac=$4 wen=$5 wac=$6 mask=$7
+        # $1 units, $2 package, $3-$4 benchmark enabled/active, $5-$6 site enabled/active, $7 mask-off,
+        # $8 sockets.
+        units=$1 pkg=$2 xen=$3 xac=$4 wen=$5 wac=$6 mask=$7 sockets=${8:-}
         if [ -n "$pkg" ] && ! rpm -q "$pkg" >/dev/null 2>&1; then echo "state=ok"; echo "site=ok"; exit 0; fi
         bad=0
         site=ok
@@ -58,6 +66,11 @@
           fi
           [ "$fix" -eq 1 ] && { echo "fix:$u"; site=bad; }
         done
+        if [ "$wac" = yes ]; then
+          for s in $sockets; do
+            [ "$(systemctl show -p LoadState --value "$s" 2>/dev/null)" = masked ] && { echo "unmask:$s"; site=bad; }
+          done
+        fi
         echo "site=$site"
         if [ "$bad" -eq 1 ]; then echo "state=bad"; exit 1; fi
         echo "state=ok"
@@ -69,10 +82,18 @@
       - "{{ cis_ls_want_enabled }}"
       - "{{ cis_ls_want_active }}"
       - "{{ cis_ls_mask_off | default('no') }}"
+      - "{{ cis_ls_sockets | default([]) | join(' ') }}"
   register: cis_ls_check
   changed_when: false
   check_mode: false
   failed_when: false
+
+- name: "{{ cis_ls_id ~ ' - Unmask the sockets the ' ~ cis_ls_name ~ ' units need' }}"
+  ansible.builtin.systemd:
+    name: "{{ item | regex_replace('^unmask:', '') }}"
+    masked: false
+  loop: "{{ cis_ls_check.stdout_lines | select('match', '^unmask:') | list }}"
+  when: not (cis_audit_only | bool)
 
 - name: "{{ cis_ls_id ~ ' - Make the ' ~ cis_ls_name ~ ' units as the site wants' }}"
   ansible.builtin.systemd:
@@ -86,6 +107,16 @@
          else (cis_ls_want_enabled == 'yes') }}
     state: "{{ 'started' if cis_ls_want_active == 'yes' else 'stopped' }}"
   loop: "{{ cis_ls_check.stdout_lines | select('match', '^fix:') | list }}"
+  register: cis_ls_fix
+  ignore_errors: "{{ cis_ls_fail_soft | default('no') | bool }}"
+  when: not (cis_audit_only | bool)
+
+- name: "{{ cis_ls_id ~ ' - Report a ' ~ cis_ls_name ~ ' unit that could not be set as the site wants' }}"
+  ansible.builtin.debug:
+    msg: "{{ item.item | regex_replace('^fix:', '') }} could not be set as the site wants: {{ item.msg | default('no reason given') }}"
+  loop: "{{ cis_ls_fix.results | default([]) | selectattr('failed', 'defined') | selectattr('failed') | list }}"
+  loop_control:
+    label: "{{ item.item }}"
   when: not (cis_audit_only | bool)
 
 - name: "{{ cis_ls_id ~ ' - Check the ' ~ cis_ls_name ~ ' state again after the fix' }}"
@@ -105,6 +136,8 @@
   vars:
     cis_finding_id: "{{ cis_ls_id }}"
   when:
-    - "'state=bad' in (cis_ls_recheck.stdout_lines | default(cis_ls_check.stdout_lines))"
+    - >-
+      'state=bad' in (cis_ls_recheck.stdout_lines | default(cis_ls_check.stdout_lines))
+      or (cis_ls_fix.results | default([]) | selectattr('failed', 'defined') | selectattr('failed') | list | length > 0)
     - (cis_audit_only | bool) or not ansible_check_mode
 ...

@@ -43,6 +43,12 @@ jobs:
         run: python tests/check_rsyslog_tool.py
       - name: Test the log file scanner
         run: python tests/check_logfile_scan.py
+      - name: Test the sshd Include lister
+        run: python tests/check_sshd_includes.py
+      - name: Test the sshd Match block reader
+        run: python tests/check_sshd_match.py
+      - name: Test the logger selection
+        run: ansible-playbook -i localhost, -c local -e target=localhost tests/logger-selection.yml
       - name: Test the unmet install report
         run: ansible-playbook -i localhost, -c local -e target=localhost tests/install-unmet.yml
       - name: Syntax check
