@@ -42,7 +42,6 @@
       ansible.builtin.set_fact:
         cis_logger: rsyslog
         cis_selected_controls: "{{ test_selected_controls }}"
-        role_path: "{{ playbook_dir }}/.."
 
     - name: "With rsyslog, apply the logger"
       ansible.builtin.include_tasks: "{{ playbook_dir }}/../tasks/lib/logger_selection.yml"
