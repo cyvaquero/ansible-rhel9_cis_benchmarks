@@ -56,6 +56,16 @@ check("relative", run({"ssh/sshd_config": "Match all\nInclude x/*.conf\n", "ssh/
       [("banner", "none", "ssh/x/a.conf:1")])
 check("no main", run({"ssh/other": "Match all\nBanner none\n"}, NAMES), [])
 
+# Time values are converted to seconds as sshd does; text that is no time stays, so it is judged
+# (and fails) as written.
+check("times", run({"ssh/sshd_config": "Match all\n ClientAliveInterval 5m\n ClientAliveInterval 1h30s\n"
+                    " ClientAliveInterval 90S\n LoginGraceTime 2w1d\n ClientAliveInterval 120\n"
+                    " ClientAliveInterval 5x\n ClientAliveInterval 1h 30\n"}, ["clientaliveinterval", "logingracetime"]),
+      [("clientaliveinterval", "300", "ssh/sshd_config:2"), ("clientaliveinterval", "3630", "ssh/sshd_config:3"),
+       ("clientaliveinterval", "90", "ssh/sshd_config:4"), ("logingracetime", "1296000", "ssh/sshd_config:5"),
+       ("clientaliveinterval", "120", "ssh/sshd_config:6"), ("clientaliveinterval", "5x", "ssh/sshd_config:7"),
+       ("clientaliveinterval", "1h 30", "ssh/sshd_config:8")])
+
 if failures:
     print("\n".join(failures))
     raise SystemExit(1)
