@@ -135,6 +135,16 @@
         - not (cis_audit_only | bool)
         - cis_svc_check.stdout_lines | select('match', '^install:') | list | length > 0
 
+    - name: "{{ cis_svc_id ~ ' - Report the ' ~ cis_svc_name ~ ' packages the site wants that could not be installed' }}"
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/lib/install_unmet.yml"
+      vars:
+        cis_um_id: "{{ cis_svc_id }}"
+        cis_um_packages: "{{ cis_svc_check.stdout_lines | select('match', '^install:') | map('regex_replace', '^install:', '') | list }}"
+      when:
+        - not (cis_audit_only | bool)
+        - not ansible_check_mode
+        - cis_svc_check.stdout_lines | select('match', '^install:') | list | length > 0
+
     - name: "{{ cis_svc_id ~ ' - Check which ' ~ cis_svc_name ~ ' units remain' }}"
       ansible.builtin.command:
         argv: *cis_svc_argv

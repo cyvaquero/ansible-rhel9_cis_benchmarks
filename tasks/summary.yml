@@ -2,7 +2,9 @@
 # End-of-run summary, per host: the failing CIS IDs recorded in cis_findings (see
 # finding.yml) plus every selected control whose disposition is audit-only or manual,
 # which only ever report. IDs are listed in docs/controls.md order. With
-# cis_fail_on_findings the host then fails when there is at least one.
+# cis_fail_on_findings the host then fails when there is at least one. It also lists the
+# packages a site set to installed that dnf could not install (cis_unmet_wants, recorded by
+# tasks/lib/install_unmet.yml); those are not findings and never fail the host.
 #
 # Needs cis_selected_controls (preflight), vars/main.yml and vars/controls.yml.
 
@@ -34,6 +36,9 @@
       - "Failing checks: {{ (cis_findings | default([])) | length }}"
       - "Audit-only and manual controls to review: {{ cis_report_only_findings | length }}"
       - "All finding IDs: {{ cis_final_findings | join(', ') if cis_final_findings else 'none' }}"
+      - >-
+        Packages the site wants installed that could not be installed
+        {{ '(not findings): ' ~ (cis_unmet_wants | join(', ')) if (cis_unmet_wants | default([]) | length > 0) else '(not findings): none' }}
       - "Reboot required: {{ 'yes, a control needs a reboot to take effect' if cis_reboot_required | bool else 'no' }}"
   tags:
     - always
