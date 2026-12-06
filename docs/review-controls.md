@@ -81,8 +81,10 @@ Other 5.1 controls can break a site's own use without locking Ansible out: 5.1.1
 all forwarding (jump hosts, tunnels, X11), 5.1.12 turns off GSSAPI (Kerberos single sign-on),
 and 5.1.17 to 5.1.19 lower the connection limits that busy automation or many parallel
 sessions may reach. Raise the matching `cis_sshd_*` value within the benchmark's limit, or
-list the ID in `cis_exclusions`, when a site needs it. 5.1.1 to 5.1.4 read only the default
-`/etc/ssh/sshd_config.d` folder; a folder named by another `Include` is for you to check.
+list the ID in `cis_exclusions`, when a site needs it. 5.1.1 and 5.1.2 also follow the
+`Include` lines of `sshd_config` (and of the files they include): every file pulled in is judged like
+the drop-ins, and a folder named by a pattern with a wildcard in its last part is judged like
+`sshd_config.d`. A folder whose files an `Include` names one by one is not.
 
 ## Excluded by default
 
