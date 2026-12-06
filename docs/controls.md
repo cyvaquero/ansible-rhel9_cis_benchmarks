@@ -313,7 +313,7 @@ yet. `implemented`: the control has its task file at
 
 | CIS ID | Title | Profile | Type | Disposition | Status | Notes |
 |---|---|---|---|---|---|---|
-| 6.1.1.1 | Ensure journald service is active | L1 Server, L1 Workstation | Automated | implement | implemented | Static unit: only its state is judged |
+| 6.1.1.1 | Ensure journald service is active | L1 Server, L1 Workstation | Automated | implement | implemented | Static unit: only its state is judged; masked journald sockets are unmasked first, and a unit that cannot be started is a finding |
 | 6.1.1.2 | Ensure systemd-journal-remote is not in use | L1 Server, L1 Workstation | Automated | implement | implemented | The role never installs the package; it stops and masks the units when they exist |
 | 6.1.1.3 | Ensure journald is configured to send logs to rsyslog | L1 Server, L1 Workstation | Automated | implement | implemented | Only when rsyslog is the chosen logger (`cis_logger`) |
 | 6.1.1.4 | Ensure journald log file rotation is configured | L1 Server, L1 Workstation | Manual | manual | implemented | Report only; applies with either logger |

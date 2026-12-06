@@ -726,7 +726,8 @@ cis_account_exceptions: []
 # running as it is. 6.1.1.1, 6.1.1.2, 6.1.1.4, 6.1.1.5 and 6.1.3.1 apply with either.
 cis_logger: rsyslog
 
-# 6.1.1.1: whether systemd-journald is active. true unmasks and starts it. false stops it (the
+# 6.1.1.1: whether systemd-journald is active. true unmasks it and the journald sockets it needs, and starts it
+# (a unit that still cannot be started is a finding, not a failed run). false stops it (the
 # unit is socket activated, so the next log message starts it again) and is reported as a finding.
 cis_journald_active: true
 
