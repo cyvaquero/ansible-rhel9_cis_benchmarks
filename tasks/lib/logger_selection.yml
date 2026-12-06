@@ -1,0 +1,18 @@
+---
+# Takes the controls the chosen logger rules out of cis_selected_controls: with cis_logger
+# journald, 6.1.1.3 (journald forwards to rsyslog) and the rsyslog controls 6.1.2.1 to 6.1.2.14
+# do not apply, so no later consumer (the section 6 tasks, the run summary, the finding count)
+# sees them. With rsyslog the list is left as it is. Needs cis_selected_controls and cis_logger;
+# included by preflight after it computes the selection.
+
+- name: "Preflight - Drop the controls the chosen logger does not use"
+  ansible.builtin.set_fact:
+    cis_selected_controls: >-
+      {{ cis_selected_controls
+         | reject('match', '^(6\.1\.1\.3|6\.1\.2\.[0-9]+)$')
+         | list }}
+  when: cis_logger == 'journald'
+  tags:
+    - always
+    - preflight
+...

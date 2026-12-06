@@ -8,6 +8,15 @@ implements, then the role's own version.
 
 ## [Unreleased]
 
+## [3.0.0_0.0.42]
+
+### Fixed
+
+- With `cis_logger: journald` the run summary no longer lists 6.1.2.8, 6.1.2.9 and 6.1.2.14 (the
+  rsyslog manual controls) under "Audit-only and manual controls to review", and
+  `cis_fail_on_findings` no longer counts them (#70). Preflight now takes 6.1.1.3 and 6.1.2.1 to
+  6.1.2.14 out of the selected controls when the logger is journald. With rsyslog nothing changes.
+
 ## [3.0.0_0.0.38]
 
 ### Added

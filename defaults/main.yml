@@ -722,7 +722,8 @@ cis_account_exceptions: []
 
 # 6.1.1.3, 6.1.2.1 to 6.1.2.14: which logger the host uses to keep its logs. rsyslog (default)
 # applies the rsyslog controls and the journald-to-rsyslog control 6.1.1.3. journald marks those
-# controls not applicable (the run output says so, no finding) and leaves rsyslog installed and
+# controls not applicable (the run output says so, no finding, and they leave the selection and the
+# review list of the summary) and leaves rsyslog installed and
 # running as it is. 6.1.1.1, 6.1.1.2, 6.1.1.4, 6.1.1.5 and 6.1.3.1 apply with either.
 cis_logger: rsyslog
 
