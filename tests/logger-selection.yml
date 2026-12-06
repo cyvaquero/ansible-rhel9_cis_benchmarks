@@ -1,0 +1,83 @@
+---
+# Checks that cis_logger journald takes the rsyslog controls out of the selection and the run
+# summary, and that rsyslog leaves both as they are. It includes tasks/lib/logger_selection.yml
+# and tasks/summary.yml directly against a fixed selection (no role run, no host changes).
+#
+#   ansible-playbook -i localhost, -c local -e target=localhost tests/logger-selection.yml
+
+# Hosts
+- name: Exercise the logger selection
+  hosts: "{{ target | default('localhost') }}"
+  become: false
+  gather_facts: false
+
+# Vars
+  vars:
+    test_selected_controls:
+      - "6.1.1.1"
+      - "6.1.1.3"
+      - "6.1.1.4"
+      - "6.1.2.1"
+      - "6.1.2.8"
+      - "6.1.2.14"
+      - "6.1.3.1"
+      - "5.1.1"
+    test_journald_want:
+      - "6.1.1.1"
+      - "6.1.1.4"
+      - "6.1.3.1"
+      - "5.1.1"
+
+# Tasks
+  tasks:
+    - name: "Load the role defaults and the control maps"
+      ansible.builtin.include_vars: "{{ item }}"
+      loop:
+        - "{{ playbook_dir }}/../defaults/main.yml"
+        - "{{ playbook_dir }}/../vars/main.yml"
+        - "{{ playbook_dir }}/../vars/controls.yml"
+
+    # set_fact, not play or block vars: the defaults loaded above (include_vars) would win over those.
+    - name: "With rsyslog, set the logger and the selection"
+      ansible.builtin.set_fact:
+        cis_logger: rsyslog
+        cis_selected_controls: "{{ test_selected_controls }}"
+
+    - name: "With rsyslog, apply the logger"
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/../tasks/lib/logger_selection.yml"
+
+    - name: "With rsyslog, run the summary"
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/../tasks/summary.yml"
+
+    - name: "With rsyslog the selection and the review list are unchanged"
+      ansible.builtin.assert:
+        that:
+          - cis_selected_controls == test_selected_controls
+          - "'6.1.2.8' in cis_report_only_findings"
+          - "'6.1.2.14' in cis_report_only_findings"
+          - "'6.1.1.4' in cis_report_only_findings"
+
+    - name: "With journald, set the logger and the selection"
+      ansible.builtin.set_fact:
+        cis_logger: journald
+        cis_selected_controls: "{{ test_selected_controls }}"
+
+    - name: "With journald, apply the logger"
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/../tasks/lib/logger_selection.yml"
+
+    - name: "With journald, run the summary"
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/../tasks/summary.yml"
+
+    - name: "With journald the rsyslog controls are gone from the selection and the review list"
+      ansible.builtin.assert:
+        that:
+          - cis_selected_controls == test_journald_want
+          - cis_report_only_findings == ['6.1.1.4']
+          - cis_final_findings == ['6.1.1.4']
+
+# Handlers
+  handlers: []
+
+# Roles
+  roles: []
+...

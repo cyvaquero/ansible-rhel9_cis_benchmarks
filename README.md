@@ -4,7 +4,7 @@ Ansible role that applies the
 [CIS Red Hat Enterprise Linux 9 Benchmark](https://www.cisecurity.org/benchmark/red_hat_linux)
 (v3.0.0) to RHEL 9 hosts.
 
-**Status: pre-alpha (3.0.0_0.0.41).** The role skeleton, preflight check, profile
+**Status: pre-alpha (3.0.0_0.0.42).** The role skeleton, preflight check, profile
 selection, audit mode and lint CI exist, and these controls are implemented:
 
 - kernel modules, 1.1.1.1 to 1.1.1.11;
@@ -389,7 +389,7 @@ never judges a value against the benchmark's bounds.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `cis_logger` | `rsyslog` | 6.1.1.3, 6.1.2.1 to 6.1.2.14: the logger the host uses, `rsyslog` or `journald`. With `rsyslog` the journald-to-rsyslog control 6.1.1.3 and the rsyslog controls apply. With `journald` they are skipped as not applicable (the run prints which, and records no finding) and rsyslog is left installed and running as it is. 6.1.1.1, 6.1.1.2, 6.1.1.4, 6.1.1.5 and 6.1.3.1 apply with either. |
+| `cis_logger` | `rsyslog` | 6.1.1.3, 6.1.2.1 to 6.1.2.14: the logger the host uses, `rsyslog` or `journald`. With `rsyslog` the journald-to-rsyslog control 6.1.1.3 and the rsyslog controls apply. With `journald` they are skipped as not applicable (the run prints which, and records no finding), preflight takes them out of `cis_selected_controls` so the run summary never lists them for review, and rsyslog is left installed and running as it is. 6.1.1.1, 6.1.1.2, 6.1.1.4, 6.1.1.5 and 6.1.3.1 apply with either. |
 | `cis_journald_active` | `true` | 6.1.1.1: whether `systemd-journald` is active; the role unmasks it and the journald sockets (`systemd-journald.socket`, `-dev-log.socket`, `-audit.socket`, those the host has) and starts it (it is a static unit, so its enablement is never judged), or with `false` stops it. A unit that still cannot be started is a finding, not a failed run. `false` is a finding. |
 | `cis_journal_remote_enabled`, `cis_journal_remote_active` | `false`, `false` | 6.1.1.2: whether the `systemd-journal-remote` socket and service are enabled and active. With both `false` the role stops and masks them when they exist (it never installs the package). `true` unmasks, enables and starts them and is a finding. |
 | `cis_journald_forward_to_syslog` | `true` | 6.1.1.3: the `ForwardToSyslog` value (`yes`/`no`). The role writes it to its own drop-in `/etc/systemd/journald.conf.d/60-cis-rhel9.conf`, comments out every other `ForwardToSyslog` line in `/etc/systemd/journald.conf` and its `.conf.d` folder, and a handler reloads journald at the end of the play. `false` is a finding. |
@@ -834,7 +834,7 @@ Every push and pull request runs [ansible-lint](https://ansible.readthedocs.io/p
 (`production` profile, configured in `.ansible-lint`) and an
 `ansible-playbook --syntax-check` of `tests/syntax.yml`, plus the consistency checks
 `tests/check_controls.py` and `tests/check_benchmark_version.py` and the scanner tests
-`tests/check_sudoers_scan.py`, `tests/check_pam_scan.py`, `tests/check_accounts_scan.py`, `tests/check_rsyslog_tool.py`, `tests/check_logfile_scan.py`, `tests/check_sshd_includes.py` and `tests/check_sshd_match.py`, on Python 3.9 with Ansible 8.7
+`tests/check_sudoers_scan.py`, `tests/check_pam_scan.py`, `tests/check_accounts_scan.py`, `tests/check_rsyslog_tool.py`, `tests/check_logfile_scan.py`, `tests/check_sshd_includes.py` and `tests/check_sshd_match.py`, and the logger selection playbook `tests/logger-selection.yml`, on Python 3.9 with Ansible 8.7
 (ansible-core 2.15), the supported control node. To run the same locally:
 
 ```sh
@@ -853,6 +853,7 @@ python3 tests/check_rsyslog_tool.py
 python3 tests/check_logfile_scan.py
 python3 tests/check_sshd_includes.py
 python3 tests/check_sshd_match.py
+ansible-playbook -i localhost, -c local -e target=localhost tests/logger-selection.yml
 ```
 
 `tests/requirements.txt` pins ansible-lint 6.22.2, the newest release that installs with

@@ -47,6 +47,8 @@ jobs:
         run: python tests/check_sshd_includes.py
       - name: Test the sshd Match block reader
         run: python tests/check_sshd_match.py
+      - name: Test the logger selection
+        run: ansible-playbook -i localhost, -c local -e target=localhost tests/logger-selection.yml
       - name: Syntax check
         run: ansible-playbook -i localhost, -e target=localhost --syntax-check tests/syntax.yml
 ...
