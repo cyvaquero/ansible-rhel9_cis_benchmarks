@@ -8,6 +8,16 @@ implements, then the role's own version.
 
 ## [Unreleased]
 
+## [3.0.0_0.0.40]
+
+### Fixed
+
+- The sshd setting controls (5.1.9 to 5.1.23) now read the `Match` blocks of `sshd_config` and of the
+  files it includes, not only the settings for the account the role is connected as (#54). A `Match`
+  block for another user, group or address that sets a keyword the controls cover to a value the
+  benchmark refuses (for example `PermitRootLogin yes` for an internal network) is a finding, with
+  its file and line in the run output. The role still edits no `Match` block.
+
 ## [3.0.0_0.0.39]
 
 ### Fixed
