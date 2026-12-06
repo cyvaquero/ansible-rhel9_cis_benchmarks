@@ -43,6 +43,8 @@ jobs:
         run: python tests/check_rsyslog_tool.py
       - name: Test the log file scanner
         run: python tests/check_logfile_scan.py
+      - name: Test the sshd Include lister
+        run: python tests/check_sshd_includes.py
       - name: Syntax check
         run: ansible-playbook -i localhost, -e target=localhost --syntax-check tests/syntax.yml
 ...
