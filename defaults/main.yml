@@ -519,8 +519,9 @@ cis_firewalld_icmp_timestamp_reply_blocked: true
 # guards (5.3), the sudo and su guards (5.2) and the accounts the role never locks (5.4).
 
 # 5.1.1 to 5.1.4, and the role's own sshd drop-in: the owner, group and mode of sshd_config and
-# of the .conf files of sshd_config.d (including the role's own drop-in), and the mode of the
-# sshd_config.d directory. Modes are strings in quotes.
+# of the .conf files of sshd_config.d (including the role's own drop-in) and of the files that
+# Include lines pull in, and the mode of the sshd_config.d directory and of the folders that
+# Include patterns with a wildcard name. Modes are strings in quotes.
 cis_sshd_config_owner: root
 cis_sshd_config_group: root
 cis_sshd_config_mode: "0600"

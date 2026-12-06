@@ -308,7 +308,7 @@ not applicable: it covers only zones whose target is `default`.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `cis_sshd_config_owner`, `cis_sshd_config_group`, `cis_sshd_config_mode`, `cis_sshd_config_dir_mode` | `root`, `root`, `"0600"`, `"0700"` | 5.1.1, 5.1.2: the owner, group and mode the role sets on `sshd_config` and every `.conf` file of `sshd_config.d` (the role's own drop-in included), and the mode of the `sshd_config.d` directory. A stricter mode (0400) is replaced too. |
+| `cis_sshd_config_owner`, `cis_sshd_config_group`, `cis_sshd_config_mode`, `cis_sshd_config_dir_mode` | `root`, `root`, `"0600"`, `"0700"` | 5.1.1, 5.1.2: the owner, group and mode the role sets on `sshd_config`, every `.conf` file of `sshd_config.d` (the role's own drop-in included) and every file an `Include` line pulls in, and the mode of the `sshd_config.d` directory and of each folder an `Include` pattern with a wildcard names. A stricter mode (0400) is replaced too. |
 | `cis_sshd_private_key_owner`, `cis_sshd_private_key_group`, `cis_sshd_private_key_mode` | `root`, `root`, `"0600"` | 5.1.3: the owner, group and mode of the SSH private host keys. RHEL 9 ships them as `root:ssh_keys` with mode 0640, which the benchmark also allows; the role sets exactly these values, so with the defaults those keys become `root:root` with mode 0600. |
 | `cis_sshd_public_key_owner`, `cis_sshd_public_key_group`, `cis_sshd_public_key_mode` | `root`, `root`, `"0644"` | 5.1.4: the same for the public host keys. |
 | `cis_crypto_policy_module_sshcbc`, `cis_crypto_policy_ssh_ciphers_excluded`, `cis_crypto_policy_module_mac`, `cis_crypto_policy_mac_excluded`, `cis_crypto_policy_module_sha1` | see section 1 | 5.1.5, 5.1.6, 5.1.7 are fixed through the crypto policy with the same modules as 1.6.4, 1.6.3 and 1.6.2, so these variables (section 1) also drive them. The role holds the module in the policy whether or not sshd offers a weak algorithm. A weak algorithm that is still offered (a weaker excluded list, a `Ciphers`, `MACs` or `KexAlgorithms` line elsewhere) is a finding. |
@@ -685,7 +685,9 @@ Behavior of section 6.1 that the tables do not say:
   `/etc/ssh/sshd_config.d/00-cis-rhel9.conf` (mode `cis_sshd_config_mode`), whose name sorts before
   `50-redhat.conf` because sshd uses the first value it reads for most keywords (`MaxStartups` takes the last). Every control judges the
   effective configuration with `sshd -T` (and `sshd -T -C` for the account the role is
-  connected as, so a Match block for it is seen), never one file, and writes a line when
+  connected as, so a Match block for it is seen), never one file, and also reads the `Match` blocks of
+  `sshd_config` and its `Include` files: a keyword a block sets to a value the benchmark refuses is a finding
+  with its file and line, never edited, and writes a line when
   the effective value differs from the configured one (also when it is compliant). A line is validated with `sshd -t -f` before
   it is written; after any change a handler checks the whole configuration with `sshd -t`
   and reloads (never restarts) sshd, only when it is running. A value set before the drop-in
@@ -695,8 +697,9 @@ Behavior of section 6.1 that the tables do not say:
   `openssh-server` passes. 5.1.1 to 5.1.4 set the exact owner, group and mode of the variables on
   `sshd_config`, the `.conf` drop-ins, the drop-in folder and the host keys (found from `sshd -T`
   and a glob; with the defaults a private key that is `root:ssh_keys` 0640 becomes `root:root`
-  0600, which sshd needs no group for); only the default drop-in folder is read, not
-  one named by another `Include`. 5.1.5 to 5.1.7 are fixed through the crypto policy, the
+  0600, which sshd needs no group for); the files an `Include` line of `sshd_config` (or of an
+  included file) pulls in are judged and fixed like the drop-ins, and a folder named by an `Include`
+  pattern with a wildcard in its last part (`/etc/ssh/extra/*.conf`) like the drop-in folder. 5.1.5 to 5.1.7 are fixed through the crypto policy, the
   route of 1.6, not through `Ciphers`, `KexAlgorithms` or `MACs` lines: on RHEL 9 sshd takes
   those lists from the policy, so the role removes only the weak algorithms (CBC and arcfour
   ciphers, SHA-1 key exchange, 64-bit and MD5 MACs) and cannot leave a client with none in
@@ -831,7 +834,7 @@ Every push and pull request runs [ansible-lint](https://ansible.readthedocs.io/p
 (`production` profile, configured in `.ansible-lint`) and an
 `ansible-playbook --syntax-check` of `tests/syntax.yml`, plus the consistency checks
 `tests/check_controls.py` and `tests/check_benchmark_version.py` and the scanner tests
-`tests/check_sudoers_scan.py`, `tests/check_pam_scan.py`, `tests/check_accounts_scan.py`, `tests/check_rsyslog_tool.py` and `tests/check_logfile_scan.py`, on Python 3.9 with Ansible 8.7
+`tests/check_sudoers_scan.py`, `tests/check_pam_scan.py`, `tests/check_accounts_scan.py`, `tests/check_rsyslog_tool.py`, `tests/check_logfile_scan.py`, `tests/check_sshd_includes.py` and `tests/check_sshd_match.py`, on Python 3.9 with Ansible 8.7
 (ansible-core 2.15), the supported control node. To run the same locally:
 
 ```sh
@@ -848,6 +851,8 @@ python3 tests/check_pam_scan.py
 python3 tests/check_accounts_scan.py
 python3 tests/check_rsyslog_tool.py
 python3 tests/check_logfile_scan.py
+python3 tests/check_sshd_includes.py
+python3 tests/check_sshd_match.py
 ```
 
 `tests/requirements.txt` pins ansible-lint 6.22.2, the newest release that installs with

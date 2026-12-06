@@ -25,6 +25,14 @@ cis_valid_profiles:
 # takes the last value, so a later file can override it).
 cis_sshd_dropin: /etc/ssh/sshd_config.d/00-cis-rhel9.conf
 
+# Section 5.1: the Python 5.1.1 and 5.1.2 run their read-only Include lister with
+# (files/sshd_includes.py): the interpreter Ansible found on the managed node.
+cis_sshd_python: "{{ ansible_facts.python.executable | default('/usr/bin/python3') }}"
+
+# Section 5.1: the Python the sshd setting controls run their read-only Match block reader with
+# (files/sshd_match.py): the interpreter Ansible found on the managed node.
+cis_sshd_match_python: "{{ ansible_facts.python.executable | default('/usr/bin/python3') }}"
+
 # Section 5.2 (sudo): the one sudoers drop-in the role owns. sudo applies the last Defaults
 # line it reads and reads /etc/sudoers.d in name order (names with a dot or a trailing ~ are
 # skipped), so the name sorts after the usual ones and the role's Defaults win over those of
