@@ -77,6 +77,11 @@ sudo. A group that already has members is reported, and the role never removes t
 `Defaults` controls of 5.2 (5.2.4, 5.2.5, 5.2.8 to 5.2.11) never edit a file they do not own: a
 conflicting line that would still win is a finding with its file and line.
 
+The 5.1 setting controls (5.1.9 to 5.1.23) also read the `Match` blocks of `sshd_config` and its
+`Include` files. A `Match` block that sets a keyword to a value the benchmark refuses (for example
+`PermitRootLogin yes` for an internal network) is reported with its file and line and the control is a
+finding; the role never edits a `Match` block, so change it by hand or exclude the control.
+
 Other 5.1 controls can break a site's own use without locking Ansible out: 5.1.11 turns off
 all forwarding (jump hosts, tunnels, X11), 5.1.12 turns off GSSAPI (Kerberos single sign-on),
 and 5.1.17 to 5.1.19 lower the connection limits that busy automation or many parallel
