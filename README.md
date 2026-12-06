@@ -4,7 +4,7 @@ Ansible role that applies the
 [CIS Red Hat Enterprise Linux 9 Benchmark](https://www.cisecurity.org/benchmark/red_hat_linux)
 (v3.0.0) to RHEL 9 hosts.
 
-**Status: pre-alpha (3.0.0_0.0.40).** The role skeleton, preflight check, profile
+**Status: pre-alpha (3.0.0_0.0.41).** The role skeleton, preflight check, profile
 selection, audit mode and lint CI exist, and these controls are implemented:
 
 - kernel modules, 1.1.1.1 to 1.1.1.11;
@@ -390,7 +390,7 @@ never judges a value against the benchmark's bounds.
 | Variable | Default | Meaning |
 |---|---|---|
 | `cis_logger` | `rsyslog` | 6.1.1.3, 6.1.2.1 to 6.1.2.14: the logger the host uses, `rsyslog` or `journald`. With `rsyslog` the journald-to-rsyslog control 6.1.1.3 and the rsyslog controls apply. With `journald` they are skipped as not applicable (the run prints which, and records no finding) and rsyslog is left installed and running as it is. 6.1.1.1, 6.1.1.2, 6.1.1.4, 6.1.1.5 and 6.1.3.1 apply with either. |
-| `cis_journald_active` | `true` | 6.1.1.1: whether `systemd-journald` is active; the role unmasks and starts it (it is a static unit, so its enablement is never judged), or with `false` stops it. `false` is a finding. |
+| `cis_journald_active` | `true` | 6.1.1.1: whether `systemd-journald` is active; the role unmasks it and the journald sockets (`systemd-journald.socket`, `-dev-log.socket`, `-audit.socket`, those the host has) and starts it (it is a static unit, so its enablement is never judged), or with `false` stops it. A unit that still cannot be started is a finding, not a failed run. `false` is a finding. |
 | `cis_journal_remote_enabled`, `cis_journal_remote_active` | `false`, `false` | 6.1.1.2: whether the `systemd-journal-remote` socket and service are enabled and active. With both `false` the role stops and masks them when they exist (it never installs the package). `true` unmasks, enables and starts them and is a finding. |
 | `cis_journald_forward_to_syslog` | `true` | 6.1.1.3: the `ForwardToSyslog` value (`yes`/`no`). The role writes it to its own drop-in `/etc/systemd/journald.conf.d/60-cis-rhel9.conf`, comments out every other `ForwardToSyslog` line in `/etc/systemd/journald.conf` and its `.conf.d` folder, and a handler reloads journald at the end of the play. `false` is a finding. |
 | `cis_journald_dropin`, `cis_journald_dropin_owner`, `_group`, `_mode`, `_dir_mode` | `/etc/systemd/journald.conf.d/60-cis-rhel9.conf`, `root`, `root`, `"0644"`, `"0755"` | 6.1.1.3: the role's own journald drop-in (a `.conf` file directly in `/etc/systemd/journald.conf.d`), the owner, group and mode it gets and the mode of the folder when the role creates it. |

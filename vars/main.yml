@@ -325,6 +325,11 @@ cis_expect_encrypt_methods: [SHA512, YESCRYPT]
 # 6.1: the Python the logging controls run their scanners with (files/rsyslog_tool.py,
 # files/logfile_scan.py): the interpreter Ansible found on the managed node.
 cis_logging_python: "{{ ansible_facts.python.executable | default('/usr/bin/python3') }}"
+# 6.1.1.1: the journald sockets the service needs to start. When the site wants journald active, one
+# of these that is masked is unmasked first (systemd refuses to start the service otherwise); a
+# socket the host does not have is ignored.
+cis_journald_sockets: [systemd-journald.socket, systemd-journald-dev-log.socket, systemd-journald-audit.socket]
+
 # The values cis_logger accepts.
 cis_valid_loggers: [rsyslog, journald]
 

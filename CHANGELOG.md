@@ -8,6 +8,16 @@ implements, then the role's own version.
 
 ## [Unreleased]
 
+## [3.0.0_0.0.41]
+
+### Fixed
+
+- 6.1.1.1 no longer ends the run when a journald socket is masked (#69). With the site wanting
+  journald active, the role now unmasks `systemd-journald.socket`, `systemd-journald-dev-log.socket`
+  and `systemd-journald-audit.socket` (those the host has) before starting the service, so the
+  controls after it still run. A journald unit that cannot be started is reported with the reason
+  and the control is a finding, instead of a failed run.
+
 ## [3.0.0_0.0.40]
 
 ### Fixed
