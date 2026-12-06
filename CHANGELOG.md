@@ -18,6 +18,17 @@ implements, then the role's own version.
   benchmark refuses (for example `PermitRootLogin yes` for an internal network) is a finding, with
   its file and line in the run output. The role still edits no `Match` block.
 
+## [3.0.0_0.0.39]
+
+### Fixed
+
+- 5.1.1 and 5.1.2 now follow the `Include` lines of `sshd_config` and of the files it includes, so a
+  world-writable file or a loose folder named by an `Include` of another location is no longer
+  passed over (#52). Every included file is judged and fixed like the `sshd_config.d` drop-ins, and
+  a folder named by an `Include` pattern with a wildcard in its last part is judged and fixed like
+  `sshd_config.d`; a missing pattern is ignored, as sshd does. If the host's Python cannot list the
+  includes, the control reports a finding instead of passing.
+
 ## [3.0.0_0.0.38]
 
 ### Added
