@@ -61,8 +61,11 @@
   tags:
     - always
 
-# 5.1.12 guard: how the role's own SSH connection was authenticated, read from sshd's log (the
-# journal, then /var/log/secure) for this connection's address and port (files/sshd_auth_method.py).
+# 5.1.12 guard: how the role's own SSH connection was authenticated, read from sshd's log for
+# this connection's address and port (files/sshd_auth_method.py). /var/log/secure is read first
+# and the journal last, since the last matching line wins: the journal always holds the current
+# connection, while /var/log/secure can be stale (with cis_logger: journald rsyslog may no longer
+# write it).
 # It needs root to read the log, so it runs with become, and it only reads the host. It runs only
 # when the fix could turn GSSAPI off; audit mode changes nothing, so it is skipped there. When the
 # method cannot be determined (no log line, no SSH connection) the guard does not hold the change.
@@ -72,7 +75,7 @@
       - /bin/sh
       - -c
       - |
-        { journalctl -q --no-pager -o cat -t sshd -g Accepted 2>/dev/null; cat /var/log/secure 2>/dev/null; } |
+        { cat /var/log/secure 2>/dev/null; journalctl -q --no-pager -o cat -t sshd -g Accepted 2>/dev/null; } |
           "$1" -c "$2" "$3"
       - sh
       - "{{ cis_sshd_match_python }}"
