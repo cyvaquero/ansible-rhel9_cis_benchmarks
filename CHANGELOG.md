@@ -8,6 +8,17 @@ implements, then the role's own version.
 
 ## [Unreleased]
 
+## [3.0.0_0.0.45]
+
+### Fixed
+
+- 5.1.12 no longer turns GSSAPIAuthentication off while the role's own SSH connection was
+  authenticated with GSSAPI, and 5.1.11 no longer turns forwarding off while the role's SSH session
+  has a forwarded agent (#53). A message names the reason and the control stays a finding; the site
+  can connect another way and run the role again, or list the control in `cis_exclusions`. The
+  authentication method is read from sshd's log (read-only) for this connection's address and port;
+  when it cannot be read the change is made as before. Other connections and audit mode are unchanged.
+
 ## [3.0.0_0.0.43]
 
 ### Fixed
