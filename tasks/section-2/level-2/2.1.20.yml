@@ -40,6 +40,8 @@
 # never stops the display manager and never reboots.
 # Audit mode only checks and records a finding. A control that still fails after the fix
 # is a finding. Under --check nothing changes and nothing is recorded.
+# A group the site wants that dnf cannot install is reported (message and run summary) by
+# tasks/lib/install_unmet.yml; that is not a finding.
 # cis_services_keep lists 2.1.20 to skip the control.
 
 - name: "2.1.20 - Handle the graphical user interface unless the site keeps it"
@@ -152,6 +154,18 @@
       failed_when: false
       when:
         - not (cis_audit_only | bool)
+        - cis_gui_installed | bool
+        - "'install:group' in cis_check_2_1_20.stdout_lines"
+
+    # A group dnf cannot install is reported, not a finding: the benchmark wants it absent.
+    - name: "2.1.20 - Report the graphical server environment group the site wants that could not be installed"
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/lib/install_unmet.yml"
+      vars:
+        cis_um_id: "2.1.20"
+        cis_um_groups: ["graphical-server-environment|the Server with GUI environment group (graphical-server-environment)"]
+      when:
+        - not (cis_audit_only | bool)
+        - not ansible_check_mode
         - cis_gui_installed | bool
         - "'install:group' in cis_check_2_1_20.stdout_lines"
 
