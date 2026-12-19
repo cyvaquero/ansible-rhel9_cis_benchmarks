@@ -5,8 +5,15 @@
 # control fails; the site is told instead, in the run output and in the end-of-run summary
 # (cis_unmet_wants, listed by summary.yml). Included after an install task with:
 #   cis_um_id        the CIS ID, for the task names and the record
-#   cis_um_packages  the packages the install task was asked for, a list; a name may be a
-#                    virtual one (rpm --whatprovides finds the real package)
+#   cis_um_packages  optional, default []: the packages the install task was asked for, a
+#                    list; a name may be a virtual one (rpm --whatprovides finds the real package)
+#   cis_um_groups    optional, default []: dnf environment groups the install task was asked
+#                    for, each as "<group id>|<readable name>", for example
+#                    "graphical-server-environment|Server with GUI". A group that is not
+#                    installed afterwards is reported by its readable name. The group state is
+#                    read with dnf in cache-only mode (-C): the install just refreshed it, so
+#                    no network access is needed; when dnf cannot list the groups nothing is
+#                    reported.
 # Nothing happens in audit mode (nothing is installed) or under --check (dnf installs nothing,
 # so every package would look missing). The check is read-only and reads the rpm database, so
 # it also sees a package a failed dnf run half installed or that another run installed.
@@ -20,14 +27,24 @@
         for p in $1; do
           rpm -q --whatprovides "$p" >/dev/null 2>&1 || echo "missing:$p"
         done
+        if [ -n "$2" ] && grp=$(dnf -q -C group list --ids 2>/dev/null); then
+          # Only the "Installed Environment Groups:" section counts (it ends at the next line
+          # that does not start with whitespace).
+          inst=$(printf '%s\n' "$grp" | awk '/^[^[:space:]]/ { in_sec = ($0 == "Installed Environment Groups:"); next } in_sec')
+          printf '%s\n' "$2" | tr '|' '\t' | while IFS="$(printf '\t')" read -r gid gname; do
+            [ -n "$gid" ] || continue
+            printf '%s\n' "$inst" | grep -q "($gid)" || echo "missing:$gname"
+          done
+        fi
       - sh
-      - "{{ cis_um_packages | join(' ') }}"
+      - "{{ cis_um_packages | default([]) | join(' ') }}"
+      - "{{ cis_um_groups | default([]) | join('\n') }}"
   register: cis_um_check
   changed_when: false
   check_mode: false
   failed_when: false
   when:
-    - cis_um_packages | length > 0
+    - (cis_um_packages | default([]) | length > 0) or (cis_um_groups | default([]) | length > 0)
     - not (cis_audit_only | bool)
     - not ansible_check_mode
   tags:

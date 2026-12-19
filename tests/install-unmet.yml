@@ -1,8 +1,10 @@
 ---
 # Checks that a package the site wants installed but that is missing afterwards is reported and
 # listed in the run summary (not as a finding), and that audit mode and an empty list change
-# nothing. It includes tasks/lib/install_unmet.yml and tasks/summary.yml directly (no role run,
-# no host changes); the packages named here exist in no repository.
+# nothing. It includes tasks/lib/install_unmet.yml, tasks/lib/package_removed.yml (the 2.1.21 and
+# 2.1.22 path) and tasks/summary.yml directly (no role run, no host changes); the packages named
+# here exist in no repository. The dnf group listing (2.1.20) is read from a stub dnf placed first
+# on PATH, so no real dnf is needed.
 #
 #   ansible-playbook -i localhost, -c local -e target=localhost tests/install-unmet.yml
 
@@ -13,7 +15,8 @@
   gather_facts: false
 
 # Vars
-  vars: {}
+  vars:
+    test_group: ["graphical-server-environment|the Server with GUI environment group (graphical-server-environment)"]
 
 # Tasks
   tasks:
@@ -66,6 +69,99 @@
           - >-
             cis_unmet_wants == ['2.1.1: cis-test-no-such-package-a', '2.1.1: cis-test-no-such-package-b',
             '4.1.9: cis-test-no-such-package-a']
+          - cis_findings | default([]) | length == 0
+
+    - name: "A wanted package in a removed-package control (2.1.21, 2.1.22) is recorded"
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/../tasks/lib/package_removed.yml"
+      vars:
+        role_path: "{{ playbook_dir }}/.."  # noqa: var-naming[read-only] (the helper reads role_path)
+        cis_pkg_id: "2.1.21"
+        cis_pkg_name: "test"
+        cis_pkg_packages: ["cis-test-no-such-package-c"]
+        cis_pkg_want: ["cis-test-no-such-package-c"]
+
+    - name: "The removed-package control records nothing in audit mode"
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/../tasks/lib/package_removed.yml"
+      vars:
+        role_path: "{{ playbook_dir }}/.."  # noqa: var-naming[read-only] (the helper reads role_path)
+        cis_pkg_id: "2.1.22"
+        cis_pkg_name: "test"
+        cis_pkg_packages: ["cis-test-no-such-package-d"]
+        cis_pkg_want: ["cis-test-no-such-package-d"]
+        cis_audit_only: true
+
+    - name: "Make a stub dnf folder"
+      ansible.builtin.tempfile:
+        state: directory
+      register: stub_dir
+
+    - name: "Stub dnf: the group is not installed"
+      ansible.builtin.copy:
+        dest: "{{ stub_dir.path }}/dnf"
+        mode: "0755"
+        content: |
+          #!/bin/sh
+          printf 'Available Environment Groups:\n   Server with GUI (graphical-server-environment)\n'
+          printf 'Installed Environment Groups:\n   Minimal Install (minimal-environment)\n'
+
+    - name: "A group dnf could not install is recorded by its readable name"
+      environment:
+        PATH: "{{ stub_dir.path }}:{{ ansible_env.PATH | default(lookup('ansible.builtin.env', 'PATH')) }}"
+      block:
+        - name: "Include the helper"
+          ansible.builtin.include_tasks: "{{ playbook_dir }}/../tasks/lib/install_unmet.yml"
+          vars:
+            cis_um_id: "2.1.20"
+            cis_um_groups: "{{ test_group }}"
+
+    - name: "Stub dnf: the group is installed"
+      ansible.builtin.copy:
+        dest: "{{ stub_dir.path }}/dnf"
+        mode: "0755"
+        content: |
+          #!/bin/sh
+          printf 'Installed Environment Groups:\n   Server with GUI (graphical-server-environment)\n'
+
+    - name: "An installed group records nothing more (2.1.20 again, different ID)"
+      environment:
+        PATH: "{{ stub_dir.path }}:{{ ansible_env.PATH | default(lookup('ansible.builtin.env', 'PATH')) }}"
+      block:
+        - name: "Include the helper"
+          ansible.builtin.include_tasks: "{{ playbook_dir }}/../tasks/lib/install_unmet.yml"
+          vars:
+            cis_um_id: "2.1.99"
+            cis_um_groups: "{{ test_group }}"
+
+    - name: "Stub dnf: listing fails"
+      ansible.builtin.copy:
+        dest: "{{ stub_dir.path }}/dnf"
+        mode: "0755"
+        content: |
+          #!/bin/sh
+          exit 1
+
+    - name: "A dnf that cannot list the groups records nothing (2.1.98)"
+      environment:
+        PATH: "{{ stub_dir.path }}:{{ ansible_env.PATH | default(lookup('ansible.builtin.env', 'PATH')) }}"
+      block:
+        - name: "Include the helper"
+          ansible.builtin.include_tasks: "{{ playbook_dir }}/../tasks/lib/install_unmet.yml"
+          vars:
+            cis_um_id: "2.1.98"
+            cis_um_groups: "{{ test_group }}"
+
+    - name: "Remove the stub folder"
+      ansible.builtin.file:
+        path: "{{ stub_dir.path }}"
+        state: absent
+
+    - name: "The removed-package control and the group are recorded, nothing else"
+      ansible.builtin.assert:
+        that:
+          - >-
+            cis_unmet_wants == ['2.1.1: cis-test-no-such-package-a', '2.1.1: cis-test-no-such-package-b',
+            '4.1.9: cis-test-no-such-package-a', '2.1.21: cis-test-no-such-package-c',
+            '2.1.20: the Server with GUI environment group (graphical-server-environment)']
           - cis_findings | default([]) | length == 0
 
 # Handlers

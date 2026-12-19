@@ -544,7 +544,7 @@ Behavior of section 6.1 that the tables do not say:
   service the site needs. A package whose `cis_<name>_installed` variable is `true` is
   installed when missing, never removed, and its units are left alone; the control reports
   a finding while it is installed. A package dnf cannot install (for example one no enabled
-  repository carries) is named in a message and in the end-of-run summary, under "Packages the
+  repository carries; also for 2.1.20 to 2.1.22) is named in a message and in the end-of-run summary, under "Packages the
   site wants installed that could not be installed"; it stays absent, which meets the benchmark,
   so it is not a finding and `cis_fail_on_findings` ignores it.
 - Mail transfer agents (2.1.19): a host with no MTA, or whose MTA listens only on loopback
@@ -559,7 +559,8 @@ Behavior of section 6.1 that the tables do not say:
   packages shared with a plain server stay wanted; nothing is installed, so packages other
   controls removed do not come back), removes the GUI group, and points the default target at
   `cis_default_target` (`multi-user.target`) whenever it is another one. With
-  `cis_gui_installed: true` it installs the group instead and removes nothing. It records a finding if `openssh-server` is gone afterwards. 2.1.21
+  `cis_gui_installed: true` it installs the group instead and removes nothing; a group (or, for 2.1.21 and
+  2.1.22, a package set to installed through `cis_x_server_installed` or `cis_xwayland_installed`) that dnf cannot install is named in a message and in the end-of-run summary under "Packages the site wants installed that could not be installed" (not a finding). It records a finding if `openssh-server` is gone afterwards. 2.1.21
   and 2.1.22 remove `xorg-x11-server-common` and `xorg-x11-server-Xwayland` with dnf
   together with every installed package that depends on them. The role never stops the
   display manager or reboots: while the graphical target is still running on a compliant

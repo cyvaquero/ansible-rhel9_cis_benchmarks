@@ -19,6 +19,18 @@ implements, then the role's own version.
   authentication method is read from sshd's log (read-only) for this connection's address and port;
   when it cannot be read the change is made as before. Other connections and audit mode are unchanged.
 
+## [3.0.0_0.0.44]
+
+### Fixed
+
+- A package or group that the site wants installed and dnf cannot install is now reported by 2.1.20
+  (the Server with GUI environment group with `cis_gui_installed: true`), 2.1.21 (`cis_x_server_installed`)
+  and 2.1.22 (`cis_xwayland_installed`), as the other service, client and 4.1.9 controls already do
+  (#76). A message names it and the end-of-run summary lists it under "Packages the site wants
+  installed that could not be installed". It is not a finding and `cis_fail_on_findings` ignores it.
+  The group state is read from dnf's cache, with no network access. Nothing changes when the install
+  succeeds.
+
 ## [3.0.0_0.0.43]
 
 ### Fixed
