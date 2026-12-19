@@ -35,7 +35,17 @@ check("not an SSH connection", sam.method("", LOG), "unknown")
 check("no port", sam.method("192.0.2.10", LOG), "unknown")
 check("last match wins", sam.method(CONN, LOG + "Accepted publickey for dave from 192.0.2.10 port 50022 ssh2\n"), "other")
 check("ipv6", sam.method("2001:db8::1 40000 2001:db8::2 22", "Accepted gssapi-with-mic for bob from 2001:db8::1 port 40000 ssh2\n"), "gssapi")
+check("sshd-session secure form", sam.method(CONN, "Dec 01 10:00:05 host sshd-session[103]: Accepted gssapi-with-mic for bob from 192.0.2.10 port 50022 ssh2\n"), "gssapi")
 check("failed attempt is not accepted", sam.method(CONN, "Failed gssapi-with-mic for bob from 192.0.2.10 port 50022 ssh2\n"), "unknown")
+
+# The 5.1.12 read must take login lines from the journal under both identifiers: OpenSSH 9.8
+# and later (RHEL 9.8 on) log them as sshd-session.
+with open(os.path.join(HERE, "..", "tasks", "section-5", "level-1.yml")) as fh:
+    tasks = fh.read()
+jline = [ln for ln in tasks.splitlines() if "journalctl" in ln and "Accepted" in ln]
+check("one journal read", len(jline), 1)
+for ident in ("-t sshd ", "-t sshd-session "):
+    check("journal read names %s" % ident.strip(), bool(jline) and ident in jline[0] + " ", True)
 
 if failures:
     print("\n".join(failures))

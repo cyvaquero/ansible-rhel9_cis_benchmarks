@@ -4,7 +4,7 @@ Ansible role that applies the
 [CIS Red Hat Enterprise Linux 9 Benchmark](https://www.cisecurity.org/benchmark/red_hat_linux)
 (v3.0.0) to RHEL 9 hosts.
 
-**Status: pre-alpha (3.0.0_0.0.45).** The role skeleton, preflight check, profile
+**Status: pre-alpha (3.0.0_0.0.46).** The role skeleton, preflight check, profile
 selection, audit mode and lint CI exist, and these controls are implemented:
 
 - kernel modules, 1.1.1.1 to 1.1.1.11;
@@ -715,7 +715,7 @@ Behavior of section 6.1 that the tables do not say:
   agent (`SSH_AUTH_SOCK` set, read with become off), a message says so and the control is a finding
   (forwarding through a jump host happens on the jump host and is not detected). 5.1.12 turns off
   GSSAPI, which Kerberos single sign-on over SSH needs; it is not changed while the role's own SSH
-  connection was authenticated with GSSAPI (read from sshd's log for this connection's address and
+  connection was authenticated with GSSAPI (read from sshd's log, in the journal under `sshd` or `sshd-session`, for this connection's address and
   port, with become), a message says so and the control is a finding. When the method cannot be
   read, 5.1.12 is changed as usual. A local connection passes both guards. 5.1.21 sets `PermitRootLogin` to `cis_sshd_permit_root_login` (`no` by default), except
   when the value closes root login and the role is itself connected as root over SSH (a message
