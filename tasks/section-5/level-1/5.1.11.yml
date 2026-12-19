@@ -2,6 +2,15 @@
 # 5.1.11 - DisableForwarding is yes (Level 1 Workstation, Level 2 Server). It turns off X11,
 # agent, TCP and Unix socket forwarding.
 # The logic is shared in tasks/lib/sshd_option.yml.
+#
+# Guard: when the role's own SSH session has a forwarded agent (SSH_AUTH_SOCK set, read with become
+# off in tasks/section-5/level-1.yml), the value `yes` is not written, whatever the variable
+# says: the role may reach the host, or the hosts behind it, through that agent. A message says so
+# and the control stays a finding (the site can connect without a forwarded agent, then run the
+# role again, or list 5.1.11 in cis_exclusions). Forwarding through a jump host happens on the
+# jump host, not on this target, so it is not detected: a host that is only a jump host is
+# listed in cis_exclusions. A local (non-SSH) connection passes the guard. `no`
+# (cis_sshd_disable_forwarding: false) is always written.
 
 - name: "5.1.11 - Ensure sshd DisableForwarding is enabled"
   ansible.builtin.import_tasks: ../../lib/sshd_option.yml
@@ -11,6 +20,11 @@
       - spec: "disableforwarding|eq|{{ cis_expect_sshd_disable_forwarding }}|{{ 'yes' if cis_sshd_disable_forwarding | bool else 'no' }}"
         directive: "DisableForwarding"
         value: "{{ 'yes' if cis_sshd_disable_forwarding | bool else 'no' }}"
+    cis_sd_fix_ok: "{{ not (cis_sshd_disable_forwarding | bool) or not (cis_sshd_conn_agent | default(false) | bool) }}"
+    cis_sd_fix_msg: >-
+      DisableForwarding is not changed: the role's own SSH session uses a forwarded agent
+      (SSH_AUTH_SOCK is set), and turning forwarding off could cut the access it relies on.
+      Connect without a forwarded agent, then run the role again, or list 5.1.11 in cis_exclusions.
   tags:
     - "5.1.11"
     - section-5

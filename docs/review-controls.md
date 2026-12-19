@@ -82,8 +82,13 @@ The 5.1 setting controls (5.1.9 to 5.1.23) also read the `Match` blocks of `sshd
 `PermitRootLogin yes` for an internal network) is reported with its file and line and the control is a
 finding; the role never edits a `Match` block, so change it by hand or exclude the control.
 
+Two 5.1 controls guard the role's own connection: 5.1.11 does not turn forwarding off while the
+role's SSH session has a forwarded agent, and 5.1.12 does not turn GSSAPI off while that connection
+was authenticated with GSSAPI (read from sshd's log); each says so and stays a finding.
+
 Other 5.1 controls can break a site's own use without locking Ansible out: 5.1.11 turns off
-all forwarding (jump hosts, tunnels, X11), 5.1.12 turns off GSSAPI (Kerberos single sign-on),
+all forwarding (jump hosts, tunnels, X11; forwarding through a jump host is not detected),
+5.1.12 turns off GSSAPI (Kerberos single sign-on for other users),
 and 5.1.17 to 5.1.19 lower the connection limits that busy automation or many parallel
 sessions may reach. Raise the matching `cis_sshd_*` value within the benchmark's limit, or
 list the ID in `cis_exclusions`, when a site needs it. 5.1.1 and 5.1.2 also follow the

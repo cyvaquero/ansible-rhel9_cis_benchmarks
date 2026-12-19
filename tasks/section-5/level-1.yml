@@ -21,14 +21,15 @@
 
 # The account the role is connected as, for the lockout guards of 5.1.8 and 5.1.21 and for
 # `sshd -T -C`, which evaluates Match blocks for that account. Read with become off (sudo
-# drops SSH_CONNECTION). It only reads the host, so it runs in audit mode too, and it
+# drops SSH_CONNECTION). The third line says whether the session has a forwarded agent
+# (SSH_AUTH_SOCK set), for the 5.1.11 guard. It only reads the host, so it runs in audit mode too, and it
 # carries the always tag so a run limited to one control still has it.
 - name: "5.1 - Read the SSH connection of this run"
   ansible.builtin.command:
     argv:
       - /bin/sh
       - -c
-      - 'printf "%s\n%s\n" "$(id -un 2>/dev/null)" "${SSH_CONNECTION:-}"'
+      - 'printf "%s\n%s\n%s\n" "$(id -un 2>/dev/null)" "${SSH_CONNECTION:-}" "${SSH_AUTH_SOCK:+agent}"'
   register: cis_sshd_conn_read
   become: false
   changed_when: false
@@ -48,7 +49,56 @@
          if (cis_sshd_conn_read.stdout_lines | length > 1 and cis_sshd_conn_read.stdout_lines[0] | length > 0
              and cis_sshd_conn_read.stdout_lines[1] | length > 0)
          else '' }}
+    # A forwarded agent in the role's own session (5.1.11 guard). Only an SSH session counts: a
+    # local connection can inherit SSH_AUTH_SOCK from the controller's shell. Agent forwarding
+    # through a jump host happens on the jump host, not the target, and cannot be seen here.
+    cis_sshd_conn_agent: >-
+      {{ (ansible_connection | default('ssh')) is search('ssh|paramiko|smart')
+         and cis_sshd_conn_read.stdout_lines | length > 2
+         and cis_sshd_conn_read.stdout_lines[1] | length > 0
+         and cis_sshd_conn_read.stdout_lines[2] == 'agent' }}
   when: "cis_selected_controls | select('match', '^5\\.1\\.') | list | length > 0"
+  tags:
+    - always
+
+# 5.1.12 guard: how the role's own SSH connection was authenticated, read from sshd's log for
+# this connection's address and port (files/sshd_auth_method.py). /var/log/secure is read first
+# and the journal last, since the last matching line wins: the journal always holds the current
+# connection, while /var/log/secure can be stale (with cis_logger: journald rsyslog may no longer
+# write it).
+# It needs root to read the log, so it runs with become, and it only reads the host. It runs only
+# when the fix could turn GSSAPI off; audit mode changes nothing, so it is skipped there. When the
+# method cannot be determined (no log line, no SSH connection) the guard does not hold the change.
+- name: "5.1.12 - Read how the role's own SSH connection was authenticated"
+  ansible.builtin.command:
+    argv:
+      - /bin/sh
+      - -c
+      - |
+        { cat /var/log/secure 2>/dev/null; journalctl -q --no-pager -o cat -t sshd -g Accepted 2>/dev/null; } |
+          "$1" -c "$2" "$3"
+      - sh
+      - "{{ cis_sshd_match_python }}"
+      - "{{ lookup('ansible.builtin.file', role_path ~ '/files/sshd_auth_method.py') }}"
+      - "{{ cis_sshd_conn_read.stdout_lines[1] }}"
+  register: cis_sshd_auth_read
+  changed_when: false
+  check_mode: false
+  failed_when: false
+  when:
+    - "'5.1.12' in cis_selected_controls"
+    - not (cis_audit_only | bool)
+    - not (cis_sshd_gssapi_authentication | bool)
+    - cis_sshd_over_ssh | bool
+    - cis_sshd_conn_read.stdout_lines | length > 1
+    - cis_sshd_conn_read.stdout_lines[1] | length > 0
+  tags:
+    - always
+
+- name: "5.1.12 - Record whether the role's own SSH connection used GSSAPI"
+  ansible.builtin.set_fact:
+    cis_sshd_conn_gssapi: "{{ cis_sshd_auth_read is not skipped and 'gssapi' in cis_sshd_auth_read.stdout_lines }}"
+  when: "'5.1.12' in cis_selected_controls"
   tags:
     - always
 
