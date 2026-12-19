@@ -101,7 +101,8 @@
         mode: "0755"
         content: |
           #!/bin/sh
-          printf 'Available Environment Groups:\n   Server with GUI (graphical-server-environment)\nInstalled Environment Groups:\n   Minimal Install (minimal-environment)\n'
+          printf 'Available Environment Groups:\n   Server with GUI (graphical-server-environment)\n'
+          printf 'Installed Environment Groups:\n   Minimal Install (minimal-environment)\n'
 
     - name: "A group dnf could not install is recorded by its readable name"
       environment:
