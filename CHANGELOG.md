@@ -8,6 +8,15 @@ implements, then the role's own version.
 
 ## [Unreleased]
 
+## [3.0.0_0.0.46]
+
+### Fixed
+
+- The 5.1.12 guard now finds the role's own login line in the journal on RHEL 9.8 and later,
+  where OpenSSH logs it as `sshd-session` instead of `sshd` (#79). Before, it saw the line only
+  in `/var/log/secure`, so with `cis_logger: journald` a connection authenticated with GSSAPI
+  was not detected and GSSAPIAuthentication was turned off.
+
 ## [3.0.0_0.0.45]
 
 ### Fixed
